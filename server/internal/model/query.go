@@ -27,6 +27,7 @@ type Query struct {
 	Status         QueryStatus        `db:"status"          json:"status"`
 	RejectionCode  *string            `db:"rejection_code"  json:"rejection_code"`
 	RejectionField *string            `db:"rejection_field" json:"rejection_field"`
+	Rejections     json.RawMessage    `db:"rejections"      json:"rejections"`
 	TableName      *string            `db:"table_name"      json:"table_name"`
 	IndexName      *string            `db:"index_name"      json:"index_name"`
 	SchemaHash     *string            `db:"schema_hash"     json:"schema_hash"`

@@ -56,6 +56,7 @@ erDiagram
         text status "CHECK valid | rejected"
         text rejection_code "nullable; required when rejected"
         text rejection_field "nullable"
+        jsonb rejections "every rejection with suggestion; default []"
         text table_name "nullable; kept if schema deleted"
         text index_name "nullable; planner output"
         text schema_hash "nullable; content_hash at compile time"
