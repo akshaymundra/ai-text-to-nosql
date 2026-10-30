@@ -165,6 +165,7 @@ func (f *fakeRunner) Run(ctx context.Context, workspaceID, request string, now t
 
 type fakeQueryStore struct {
 	created *model.Query
+	query   model.Query
 	getErr  error
 }
 
@@ -176,7 +177,7 @@ func (f *fakeQueryStore) Create(ctx context.Context, q model.Query) (model.Query
 }
 
 func (f *fakeQueryStore) Get(ctx context.Context, workspaceID, queryID string) (model.Query, error) {
-	return model.Query{}, f.getErr
+	return f.query, f.getErr
 }
 
 func (f *fakeQueryStore) List(ctx context.Context, workspaceID string, limit int) ([]model.Query, error) {
@@ -209,7 +210,7 @@ func TestCreateQueryValid(t *testing.T) {
 	}}
 	queries := &fakeQueryStore{}
 	schemas := &fakeTableSchemaStore{schema: model.TableSchema{ID: "ts-1", ContentHash: "hash-1"}}
-	svc := NewQueryService(runner, queries, schemas, "qwen3.5:9b")
+	svc := NewQueryService(QueryServiceDeps{Runner: runner, Queries: queries, Schemas: schemas, ExtractionModel: "qwen3.5:9b"})
 
 	saved, err := svc.Create(context.Background(), "ws-1", types.CreateQueryRequest{Query: "acme users"})
 	if err != nil {
@@ -272,7 +273,7 @@ func TestCreateQueryRejected(t *testing.T) {
 	queries := &fakeQueryStore{}
 	schemas := &fakeTableSchemaStore{getErr: errors.New("must not be called for a rejection")}
 
-	_, err := NewQueryService(runner, queries, schemas, "m").
+	_, err := NewQueryService(QueryServiceDeps{Runner: runner, Queries: queries, Schemas: schemas, ExtractionModel: "m"}).
 		Create(context.Background(), "ws-1", types.CreateQueryRequest{Query: "users by first name"})
 	if err != nil {
 		t.Fatalf("create: %v", err)
@@ -295,7 +296,7 @@ func TestCreateQueryRunnerFailure(t *testing.T) {
 	failure := errors.New("ollama is down")
 	queries := &fakeQueryStore{}
 
-	_, err := NewQueryService(&fakeRunner{err: failure}, queries, &fakeTableSchemaStore{}, "m").
+	_, err := NewQueryService(QueryServiceDeps{Runner: &fakeRunner{err: failure}, Queries: queries, Schemas: &fakeTableSchemaStore{}}).
 		Create(context.Background(), "ws-1", types.CreateQueryRequest{Query: "x"})
 
 	if !errors.Is(err, failure) || queries.created != nil {
@@ -304,7 +305,7 @@ func TestCreateQueryRunnerFailure(t *testing.T) {
 }
 
 func TestGetQueryNotFound(t *testing.T) {
-	svc := NewQueryService(&fakeRunner{}, &fakeQueryStore{getErr: repo.ErrNotFound}, &fakeTableSchemaStore{}, "m")
+	svc := NewQueryService(QueryServiceDeps{Queries: &fakeQueryStore{getErr: repo.ErrNotFound}})
 
 	_, err := svc.Get(context.Background(), "ws-1", "q-missing")
 	assertAppErrorCode(t, err, constants.ErrCodeNotFound)

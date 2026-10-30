@@ -6,8 +6,10 @@ import (
 
 	"github.com/pgvector/pgvector-go"
 
+	"github.com/akshaymundra/ai-text-to-nosql/internal/integrations/dynamodb"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/integrations/ollama"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/model"
+	"github.com/akshaymundra/ai-text-to-nosql/internal/service/compiler"
 )
 
 type tableSchemaStore interface {
@@ -39,6 +41,24 @@ type queryStore interface {
 	Create(ctx context.Context, q model.Query) (model.Query, error)
 	Get(ctx context.Context, workspaceID, queryID string) (model.Query, error)
 	List(ctx context.Context, workspaceID string, limit int) ([]model.Query, error)
+}
+
+type executionStore interface {
+	Create(ctx context.Context, e model.QueryExecution) (model.QueryExecution, error)
+	ListByQuery(ctx context.Context, workspaceID, queryID string) ([]model.QueryExecution, error)
+}
+
+type workspaceReader interface {
+	GetByID(ctx context.Context, id string) (model.Workspace, error)
+}
+
+type queryExecutor interface {
+	Query(
+		ctx context.Context,
+		conn dynamodb.Connection,
+		input compiler.QueryInput,
+		startKey map[string]compiler.AttributeValue,
+	) (dynamodb.Page, error)
 }
 
 type embedder interface {
@@ -137,22 +157,36 @@ func NewTableSchemaService(schemas tableSchemaStore, embedder embedder, embeddin
 }
 
 type QueryService struct {
-	runner          queryRunner
-	queries         queryStore
-	schemas         tableSchemaStore
-	extractionModel string
+	runner               queryRunner
+	queries              queryStore
+	schemas              tableSchemaStore
+	executions           executionStore
+	workspaces           workspaceReader
+	executor             queryExecutor
+	extractionModel      string
+	allowLocalConnection bool
 }
 
-func NewQueryService(
-	runner queryRunner,
-	queries queryStore,
-	schemas tableSchemaStore,
-	extractionModel string,
-) *QueryService {
+type QueryServiceDeps struct {
+	Runner               queryRunner
+	Queries              queryStore
+	Schemas              tableSchemaStore
+	Executions           executionStore
+	Workspaces           workspaceReader
+	Executor             queryExecutor
+	ExtractionModel      string
+	AllowLocalConnection bool
+}
+
+func NewQueryService(deps QueryServiceDeps) *QueryService {
 	return &QueryService{
-		runner:          runner,
-		queries:         queries,
-		schemas:         schemas,
-		extractionModel: extractionModel,
+		runner:               deps.Runner,
+		queries:              deps.Queries,
+		schemas:              deps.Schemas,
+		executions:           deps.Executions,
+		workspaces:           deps.Workspaces,
+		executor:             deps.Executor,
+		extractionModel:      deps.ExtractionModel,
+		allowLocalConnection: deps.AllowLocalConnection,
 	}
 }

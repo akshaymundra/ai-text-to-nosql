@@ -55,3 +55,19 @@ func (r *WorkspaceRepo) GetByName(ctx context.Context, name string) (model.Works
 	}
 	return ws, nil
 }
+
+func (r *WorkspaceRepo) GetByID(ctx context.Context, id string) (model.Workspace, error) {
+	rows, err := r.db.Query(ctx, `SELECT * FROM workspaces WHERE id = $1`, id)
+	if err != nil {
+		return model.Workspace{}, fmt.Errorf("getting workspace %q: %w", id, err)
+	}
+
+	ws, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[model.Workspace])
+	if errors.Is(err, pgx.ErrNoRows) {
+		return model.Workspace{}, ErrNotFound
+	}
+	if err != nil {
+		return model.Workspace{}, fmt.Errorf("getting workspace %q: %w", id, err)
+	}
+	return ws, nil
+}

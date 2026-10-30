@@ -40,6 +40,10 @@ func PayloadTooLarge(msg string) *AppError {
 	return &AppError{Code: constants.ErrCodePayloadTooLarge, Message: msg, HTTPStatus: http.StatusRequestEntityTooLarge}
 }
 
+func SchemaChanged(msg string) *AppError {
+	return &AppError{Code: constants.ErrCodeSchemaChanged, Message: msg, HTTPStatus: http.StatusConflict}
+}
+
 func Internal(msg string) *AppError {
 	return &AppError{Code: constants.ErrCodeInternalServerError, Message: msg, HTTPStatus: http.StatusInternalServerError}
 }

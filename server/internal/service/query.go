@@ -74,18 +74,6 @@ func (s *QueryService) Get(ctx context.Context, workspaceID, queryID string) (mo
 	return q, err
 }
 
-func (s *QueryService) Execute(
-	ctx context.Context,
-	workspaceID, queryID string,
-	req types.ExecuteQueryRequest,
-) (types.ExecuteQueryResponse, error) {
-	return types.ExecuteQueryResponse{}, apperror.NotImplemented("execute query is not implemented")
-}
-
-func (s *QueryService) ListExecutions(ctx context.Context, workspaceID, queryID string) ([]model.QueryExecution, error) {
-	return nil, apperror.NotImplemented("list query executions is not implemented")
-}
-
 // BuildQuery runs the deterministic stages on an extraction. It does no I/O, so the eval harness calls it directly.
 // A term the model could not map to any field rejects the request before any stage runs.
 func BuildQuery(ex extraction.Extraction, tables []dynamoschema.Table, limit int32) (QueryResult, error) {

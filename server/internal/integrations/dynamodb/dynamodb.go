@@ -12,6 +12,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
 	awsdynamodb "github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+	"github.com/aws/smithy-go"
 
 	"github.com/akshaymundra/ai-text-to-nosql/internal/service/compiler"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/utils"
@@ -21,6 +22,10 @@ import (
 // execute today; the check repeats the one made when the endpoint was saved, so a bad stored value still cannot
 // make the server call an arbitrary URL.
 var ErrEndpointNotLocal = errors.New("endpoint is not local")
+
+// ErrInvalidRequest is DynamoDB refusing the request itself (ValidationException). Compiled queries are already
+// validated, so in practice it means a start key that does not belong to this query.
+var ErrInvalidRequest = errors.New("dynamodb rejected the request")
 
 // DynamoDB Local accepts any credentials; real AWS connections will carry their own.
 const localAccessKey = "local"
@@ -69,6 +74,10 @@ func (c *Client) Query(
 		return Page{}, err
 	}
 	out, err := client.Query(ctx, sdkInput)
+	var apiErr smithy.APIError
+	if errors.As(err, &apiErr) && apiErr.ErrorCode() == "ValidationException" {
+		return Page{}, fmt.Errorf("%w: %s", ErrInvalidRequest, apiErr.ErrorMessage())
+	}
 	if err != nil {
 		return Page{}, fmt.Errorf("dynamodb query on %q: %w", input.TableName, err)
 	}

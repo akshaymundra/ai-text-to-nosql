@@ -11,6 +11,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/akshaymundra/ai-text-to-nosql/internal/config"
+	"github.com/akshaymundra/ai-text-to-nosql/internal/integrations/dynamodb"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/integrations/ollama"
 	appmiddleware "github.com/akshaymundra/ai-text-to-nosql/internal/middleware"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/repo"
@@ -71,7 +72,16 @@ func registerRoutes(
 		service.NewExtractor(ollamaClient, cfg.ExtractionModel, cfg.ExtractionSeed),
 		service.NewFieldSuggester(ollamaClient, cfg.EmbeddingModel),
 	)
-	queryService := service.NewQueryService(queryRunner, repo.NewQueryRepo(db), tableSchemaRepo, cfg.ExtractionModel)
+	queryService := service.NewQueryService(service.QueryServiceDeps{
+		Runner:               queryRunner,
+		Queries:              repo.NewQueryRepo(db),
+		Schemas:              tableSchemaRepo,
+		Executions:           repo.NewQueryExecutionRepo(db),
+		Workspaces:           repo.NewWorkspaceRepo(db),
+		Executor:             dynamodb.NewClient(cfg.DynamoDBTimeout),
+		ExtractionModel:      cfg.ExtractionModel,
+		AllowLocalConnection: allowLocalConnection,
+	})
 
 	return func(r chi.Router) {
 		r.Route("/auth", AuthRoutes(authService, logger))
