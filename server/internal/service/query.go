@@ -2,11 +2,16 @@ package service
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
 
 	"github.com/akshaymundra/ai-text-to-nosql/internal/apperror"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/constants"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/dynamoschema"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/model"
+	"github.com/akshaymundra/ai-text-to-nosql/internal/repo"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/service/compiler"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/service/dates"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/service/extraction"
@@ -25,16 +30,34 @@ type QueryResult struct {
 	Rejections []ir.Rejection
 }
 
+const queryListLimit = 50
+
 func (s *QueryService) Create(ctx context.Context, workspaceID string, req types.CreateQueryRequest) (model.Query, error) {
-	return model.Query{}, apperror.NotImplemented("create query is not implemented")
+	start := time.Now()
+	run, err := s.runner.Run(ctx, workspaceID, req.Query, start.UTC())
+	if err != nil {
+		return model.Query{}, err
+	}
+	latency := time.Since(start)
+
+	q, err := s.queryRecord(ctx, workspaceID, req.Query, run)
+	if err != nil {
+		return model.Query{}, err
+	}
+	q.LatencyMS = int(latency.Milliseconds())
+	return s.queries.Create(ctx, q)
 }
 
 func (s *QueryService) List(ctx context.Context, workspaceID string) ([]model.Query, error) {
-	return nil, apperror.NotImplemented("list queries is not implemented")
+	return s.queries.List(ctx, workspaceID, queryListLimit)
 }
 
 func (s *QueryService) Get(ctx context.Context, workspaceID, queryID string) (model.Query, error) {
-	return model.Query{}, apperror.NotImplemented("get query is not implemented")
+	q, err := s.queries.Get(ctx, workspaceID, queryID)
+	if errors.Is(err, repo.ErrNotFound) {
+		return model.Query{}, apperror.NotFound(fmt.Sprintf("query %q not found", queryID))
+	}
+	return q, err
 }
 
 func (s *QueryService) Execute(
@@ -98,4 +121,57 @@ func rejected(rejections []ir.Rejection) QueryResult {
 		Warnings:   []planner.Warning{},
 		Rejections: rejections,
 	}
+}
+
+// queryRecord maps a run to its row. A valid query also records the schema version it was compiled against, so
+// execution can refuse to run it after the table's schema changed.
+func (s *QueryService) queryRecord(ctx context.Context, workspaceID, request string, run Run) (model.Query, error) {
+	result := run.Result
+	q := model.Query{
+		WorkspaceID:   workspaceID,
+		UserText:      request,
+		Retrieved:     run.Retrieved,
+		Status:        result.Status,
+		Explanation:   "",
+		LLMModel:      s.extractionModel,
+		PromptVersion: extraction.PromptVersion,
+	}
+
+	var err error
+	if q.Rejections, err = json.Marshal(result.Rejections); err != nil {
+		return model.Query{}, err
+	}
+	if q.Warnings, err = json.Marshal(result.Warnings); err != nil {
+		return model.Query{}, err
+	}
+	if run.Extraction.Query.Entity != "" {
+		if q.IR, err = json.Marshal(run.Extraction.Query); err != nil {
+			return model.Query{}, err
+		}
+	}
+
+	if result.Status == model.QueryStatusRejected {
+		first := result.Rejections[0]
+		code := string(first.Code)
+		q.RejectionCode = &code
+		if first.Field != "" {
+			q.RejectionField = &first.Field
+		}
+		return q, nil
+	}
+
+	schema, err := s.schemas.Get(ctx, workspaceID, result.Table)
+	if err != nil {
+		return model.Query{}, fmt.Errorf("loading schema of %q: %w", result.Table, err)
+	}
+	if q.QueryInput, err = json.Marshal(result.Query); err != nil {
+		return model.Query{}, err
+	}
+	q.TableSchemaID = &schema.ID
+	q.SchemaHash = &schema.ContentHash
+	q.TableName = &result.Table
+	if result.Index != "" {
+		q.IndexName = &result.Index
+	}
+	return q, nil
 }

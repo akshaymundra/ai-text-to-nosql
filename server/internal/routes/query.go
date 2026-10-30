@@ -8,8 +8,7 @@ import (
 	"github.com/akshaymundra/ai-text-to-nosql/internal/service"
 )
 
-func QueryRoutes(logger *zap.Logger) func(router chi.Router) {
-	svc := service.NewQueryService()
+func QueryRoutes(svc *service.QueryService, logger *zap.Logger) func(router chi.Router) {
 	h := handler.NewQueryHandler(svc, logger)
 	return func(r chi.Router) {
 		r.Post("/", h.Create)

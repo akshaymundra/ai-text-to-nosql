@@ -60,11 +60,14 @@ func registerRoutes(logger *zap.Logger, db *pgxpool.Pool, cfg *config.Config) fu
 		allowLocalConnection,
 	)
 	ollamaClient := ollama.NewClient(cfg.OllamaURL, cfg.OllamaTimeout)
-	tableSchemaService := service.NewTableSchemaService(
-		repo.NewTableSchemaRepo(db),
-		ollamaClient,
-		cfg.EmbeddingModel,
+	tableSchemaRepo := repo.NewTableSchemaRepo(db)
+	tableSchemaService := service.NewTableSchemaService(tableSchemaRepo, ollamaClient, cfg.EmbeddingModel)
+	queryRunner := service.NewQueryRunner(
+		service.NewRetriever(repo.NewAccessPatternRepo(db), ollamaClient, cfg.EmbeddingModel),
+		service.NewExtractor(ollamaClient, cfg.ExtractionModel, cfg.ExtractionSeed),
+		service.NewFieldSuggester(ollamaClient, cfg.EmbeddingModel),
 	)
+	queryService := service.NewQueryService(queryRunner, repo.NewQueryRepo(db), tableSchemaRepo, cfg.ExtractionModel)
 
 	return func(r chi.Router) {
 		r.Route("/auth", AuthRoutes(authService, logger))
@@ -73,7 +76,7 @@ func registerRoutes(logger *zap.Logger, db *pgxpool.Pool, cfg *config.Config) fu
 			r.Use(appmiddleware.Authenticate(authService, logger))
 			r.Route("/workspace", WorkspaceRoutes(logger, allowLocalConnection))
 			r.Route("/schemas", TableSchemaRoutes(tableSchemaService, logger))
-			r.Route("/queries", QueryRoutes(logger))
+			r.Route("/queries", QueryRoutes(queryService, logger))
 		})
 	}
 }

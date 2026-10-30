@@ -1,17 +1,23 @@
 package service
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/akshaymundra/ai-text-to-nosql/internal/constants"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/dynamoschema"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/model"
+	"github.com/akshaymundra/ai-text-to-nosql/internal/repo"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/service/compiler"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/service/extraction"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/service/ir"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/service/planner"
+	"github.com/akshaymundra/ai-text-to-nosql/internal/types"
 )
 
 var usersTables = []dynamoschema.Table{
@@ -143,4 +149,142 @@ func TestBuildQueryUnmappedTerms(t *testing.T) {
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("result mismatch (-want +got):\n%s", diff)
 	}
+}
+
+type fakeRunner struct {
+	run        Run
+	err        error
+	gotRequest string
+}
+
+func (f *fakeRunner) Run(ctx context.Context, workspaceID, request string, now time.Time) (Run, error) {
+	f.gotRequest = request
+	return f.run, f.err
+}
+
+type fakeQueryStore struct {
+	created *model.Query
+	getErr  error
+}
+
+func (f *fakeQueryStore) Create(ctx context.Context, q model.Query) (model.Query, error) {
+	stored := q
+	f.created = &stored
+	q.ID = "q-1"
+	return q, nil
+}
+
+func (f *fakeQueryStore) Get(ctx context.Context, workspaceID, queryID string) (model.Query, error) {
+	return model.Query{}, f.getErr
+}
+
+func (f *fakeQueryStore) List(ctx context.Context, workspaceID string, limit int) ([]model.Query, error) {
+	return []model.Query{}, nil
+}
+
+func ptr(s string) *string {
+	return &s
+}
+
+func TestCreateQueryValid(t *testing.T) {
+	input := &compiler.QueryInput{TableName: "users", KeyConditionExpression: "#n0 = :v0", Limit: DefaultQueryLimit}
+	runner := &fakeRunner{run: Run{
+		Result: QueryResult{
+			Status:     model.QueryStatusValid,
+			Table:      "users",
+			Index:      "organization-created-at-index",
+			Query:      input,
+			Warnings:   []planner.Warning{{Code: constants.WarnCodeEventuallyConsistent}},
+			Rejections: []ir.Rejection{},
+		},
+		Extraction: extraction.Extraction{Query: ir.Query{Entity: "users", Conditions: []ir.Condition{}}},
+		Retrieved:  []model.RetrievedPattern{{AccessPatternID: "ap-1", Distance: 0.2}},
+	}}
+	queries := &fakeQueryStore{}
+	schemas := &fakeTableSchemaStore{schema: model.TableSchema{ID: "ts-1", ContentHash: "hash-1"}}
+	svc := NewQueryService(runner, queries, schemas, "qwen3.5:9b")
+
+	saved, err := svc.Create(context.Background(), "ws-1", types.CreateQueryRequest{Query: "acme users"})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	want := model.Query{
+		WorkspaceID:   "ws-1",
+		TableSchemaID: ptr("ts-1"),
+		UserText:      "acme users",
+		Retrieved:     []model.RetrievedPattern{{AccessPatternID: "ap-1", Distance: 0.2}},
+		IR:            json.RawMessage(`{"entity":"users","conditions":[]}`),
+		Status:        model.QueryStatusValid,
+		Rejections:    json.RawMessage(`[]`),
+		TableName:     ptr("users"),
+		IndexName:     ptr("organization-created-at-index"),
+		SchemaHash:    ptr("hash-1"),
+		QueryInput: json.RawMessage(`{"TableName":"users","KeyConditionExpression":"#n0 = :v0",` +
+			`"ExpressionAttributeNames":null,"ExpressionAttributeValues":null,"Limit":25}`),
+		Warnings:      json.RawMessage(`[{"code":"EVENTUALLY_CONSISTENT"}]`),
+		LLMModel:      "qwen3.5:9b",
+		PromptVersion: extraction.PromptVersion,
+	}
+	got := *queries.created
+	got.LatencyMS = 0
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("saved query mismatch (-want +got):\n%s", diff)
+	}
+	if saved.ID != "q-1" || runner.gotRequest != "acme users" {
+		t.Errorf("saved ID %q, runner request %q; want q-1 and the user's text", saved.ID, runner.gotRequest)
+	}
+}
+
+func TestCreateQueryRejected(t *testing.T) {
+	runner := &fakeRunner{run: Run{
+		Result: QueryResult{
+			Status:   model.QueryStatusRejected,
+			Warnings: []planner.Warning{},
+			Rejections: []ir.Rejection{
+				{Code: constants.RejectCodeUnknownField, Field: "first name", Suggestion: "name"},
+			},
+		},
+		Extraction: extraction.Extraction{Query: ir.Query{Entity: "users", Conditions: []ir.Condition{}}},
+		Retrieved:  []model.RetrievedPattern{},
+	}}
+	queries := &fakeQueryStore{}
+	schemas := &fakeTableSchemaStore{getErr: errors.New("must not be called for a rejection")}
+
+	_, err := NewQueryService(runner, queries, schemas, "m").
+		Create(context.Background(), "ws-1", types.CreateQueryRequest{Query: "users by first name"})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	got := queries.created
+	if got.RejectionCode == nil || *got.RejectionCode != "UNKNOWN_FIELD" || *got.RejectionField != "first name" {
+		t.Errorf("rejection code/field = %v/%v, want UNKNOWN_FIELD/first name", got.RejectionCode, got.RejectionField)
+	}
+	wantRejections := `[{"code":"UNKNOWN_FIELD","field":"first name","suggestion":"name"}]`
+	if string(got.Rejections) != wantRejections {
+		t.Errorf("rejections = %s, want %s", got.Rejections, wantRejections)
+	}
+	if got.QueryInput != nil || got.TableSchemaID != nil || got.TableName != nil {
+		t.Error("a rejected query must not record a compiled query, schema or table")
+	}
+}
+
+func TestCreateQueryRunnerFailure(t *testing.T) {
+	failure := errors.New("ollama is down")
+	queries := &fakeQueryStore{}
+
+	_, err := NewQueryService(&fakeRunner{err: failure}, queries, &fakeTableSchemaStore{}, "m").
+		Create(context.Background(), "ws-1", types.CreateQueryRequest{Query: "x"})
+
+	if !errors.Is(err, failure) || queries.created != nil {
+		t.Fatalf("err = %v, saved = %v; want the runner error and nothing saved", err, queries.created)
+	}
+}
+
+func TestGetQueryNotFound(t *testing.T) {
+	svc := NewQueryService(&fakeRunner{}, &fakeQueryStore{getErr: repo.ErrNotFound}, &fakeTableSchemaStore{}, "m")
+
+	_, err := svc.Get(context.Background(), "ws-1", "q-missing")
+	assertAppErrorCode(t, err, constants.ErrCodeNotFound)
 }

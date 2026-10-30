@@ -32,7 +32,7 @@ type Query struct {
 	IndexName      *string            `db:"index_name"      json:"index_name"`
 	SchemaHash     *string            `db:"schema_hash"     json:"schema_hash"`
 	QueryInput     json.RawMessage    `db:"query_input"     json:"query_input"`
-	Warnings       []string           `db:"warnings"        json:"warnings"`
+	Warnings       json.RawMessage    `db:"warnings"        json:"warnings"`
 	Explanation    string             `db:"explanation"     json:"explanation"`
 	LLMModel       string             `db:"llm_model"       json:"llm_model"`
 	PromptVersion  string             `db:"prompt_version"  json:"prompt_version"`

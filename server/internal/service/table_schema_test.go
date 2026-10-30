@@ -22,6 +22,7 @@ const testEmbeddingModel = "qwen3-embedding:0.6b"
 type fakeTableSchemaStore struct {
 	savedSchema   model.TableSchema
 	savedPatterns []model.AccessPattern
+	schema        model.TableSchema
 	getErr        error
 	deleteErr     error
 }
@@ -38,7 +39,7 @@ func (f *fakeTableSchemaStore) Save(
 }
 
 func (f *fakeTableSchemaStore) Get(ctx context.Context, workspaceID, tableName string) (model.TableSchema, error) {
-	return model.TableSchema{}, f.getErr
+	return f.schema, f.getErr
 }
 
 func (f *fakeTableSchemaStore) List(ctx context.Context, workspaceID string) ([]model.TableSchema, error) {

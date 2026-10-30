@@ -31,6 +31,16 @@ type chatter interface {
 	Chat(ctx context.Context, req ollama.ChatRequest) (string, error)
 }
 
+type queryRunner interface {
+	Run(ctx context.Context, workspaceID, request string, now time.Time) (Run, error)
+}
+
+type queryStore interface {
+	Create(ctx context.Context, q model.Query) (model.Query, error)
+	Get(ctx context.Context, workspaceID, queryID string) (model.Query, error)
+	List(ctx context.Context, workspaceID string, limit int) ([]model.Query, error)
+}
+
 type embedder interface {
 	Embed(ctx context.Context, model string, inputs []string) ([][]float32, error)
 }
@@ -126,8 +136,23 @@ func NewTableSchemaService(schemas tableSchemaStore, embedder embedder, embeddin
 	}
 }
 
-type QueryService struct{}
+type QueryService struct {
+	runner          queryRunner
+	queries         queryStore
+	schemas         tableSchemaStore
+	extractionModel string
+}
 
-func NewQueryService() *QueryService {
-	return &QueryService{}
+func NewQueryService(
+	runner queryRunner,
+	queries queryStore,
+	schemas tableSchemaStore,
+	extractionModel string,
+) *QueryService {
+	return &QueryService{
+		runner:          runner,
+		queries:         queries,
+		schemas:         schemas,
+		extractionModel: extractionModel,
+	}
 }
