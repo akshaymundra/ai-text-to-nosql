@@ -3,7 +3,6 @@ package types
 import (
 	"errors"
 	"fmt"
-	"net/url"
 	"reflect"
 	"regexp"
 	"strconv"
@@ -12,12 +11,12 @@ import (
 	"github.com/go-playground/validator/v10"
 
 	"github.com/akshaymundra/ai-text-to-nosql/internal/apperror"
+	"github.com/akshaymundra/ai-text-to-nosql/internal/utils"
 )
 
 var (
 	validate             = newValidator()
 	workspaceNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{2,62}$`)
-	localHosts           = map[string]bool{"localhost": true, "127.0.0.1": true, "::1": true}
 )
 
 func newValidator() *validator.Validate {
@@ -27,8 +26,7 @@ func newValidator() *validator.Validate {
 		return workspaceNamePattern.MatchString(fl.Field().String())
 	})
 	mustRegister(v, "local_url", func(fl validator.FieldLevel) bool {
-		u, err := url.Parse(fl.Field().String())
-		return err == nil && localHosts[u.Hostname()]
+		return utils.IsLocalURL(fl.Field().String())
 	})
 	// min/max count runes; maxbytes guards byte limits such as bcrypt's 72.
 	mustRegister(v, "maxbytes", func(fl validator.FieldLevel) bool {

@@ -27,6 +27,7 @@ type Config struct {
 
 	DynamoDBEndpoint      string
 	DynamoDBRegion        string
+	DynamoDBTimeout       time.Duration
 	DemoWorkspace         string
 	DemoWorkspacePassword string
 }
@@ -62,6 +63,7 @@ func Init() {
 
 			DynamoDBEndpoint:      getEnv("DYNAMODB_ENDPOINT", "http://localhost:8081"),
 			DynamoDBRegion:        getEnv("DYNAMODB_REGION", "ap-south-1"),
+			DynamoDBTimeout:       getDurationEnv("DYNAMODB_TIMEOUT", 10*time.Second),
 			DemoWorkspace:         getEnv("DEMO_WORKSPACE", "demo-local"),
 			DemoWorkspacePassword: os.Getenv("DEMO_WORKSPACE_PASSWORD"),
 		}

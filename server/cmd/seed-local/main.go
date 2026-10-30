@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"net/url"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -17,6 +16,7 @@ import (
 
 	appconfig "github.com/akshaymundra/ai-text-to-nosql/internal/config"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/dynamoschema"
+	"github.com/akshaymundra/ai-text-to-nosql/internal/utils"
 )
 
 const (
@@ -27,12 +27,6 @@ const (
 var scalarTypes = map[string]types.ScalarAttributeType{
 	"string": types.ScalarAttributeTypeS,
 	"number": types.ScalarAttributeTypeN,
-}
-
-var localHosts = map[string]bool{
-	"localhost": true,
-	"127.0.0.1": true,
-	"::1":       true,
 }
 
 func main() {
@@ -80,11 +74,7 @@ func newClient(ctx context.Context, endpoint, region string) (*dynamodb.Client, 
 }
 
 func requireLocal(endpoint string) error {
-	u, err := url.Parse(endpoint)
-	if err != nil {
-		return err
-	}
-	if !localHosts[u.Hostname()] {
+	if !utils.IsLocalURL(endpoint) {
 		return fmt.Errorf("refusing to seed non-local endpoint %q: seeding drops every table", endpoint)
 	}
 	return nil
