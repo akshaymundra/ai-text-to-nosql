@@ -40,7 +40,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	client := ollama.NewClient(cfg.OllamaURL, cfg.OllamaTimeout)
+	client := ollama.NewClient(cfg.OllamaURL, cfg.OllamaTimeout, cfg.OllamaKeepAlive)
 	runner := service.NewQueryRunner(
 		service.NewRetriever(repo.NewAccessPatternRepo(db), client, cfg.EmbeddingModel),
 		service.NewExtractor(client, cfg.ExtractionModel, cfg.ExtractionSeed),

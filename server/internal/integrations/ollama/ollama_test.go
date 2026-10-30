@@ -26,7 +26,7 @@ func TestEmbed(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, time.Second)
+	client := NewClient(server.URL, time.Second, "")
 	got, err := client.Embed(context.Background(), "qwen3-embedding:0.6b", []string{"first", "second"})
 	if err != nil {
 		t.Fatalf("embed: %v", err)
@@ -77,7 +77,7 @@ func TestEmbedErrors(t *testing.T) {
 			}))
 			defer server.Close()
 
-			_, err := NewClient(server.URL, time.Second).Embed(context.Background(), "m", []string{"a", "b"})
+			_, err := NewClient(server.URL, time.Second, "").Embed(context.Background(), "m", []string{"a", "b"})
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Fatalf("err = %v, want it to contain %q", err, tc.wantErr)
 			}
@@ -91,7 +91,7 @@ func TestEmbedTimeout(t *testing.T) {
 	}))
 	defer server.Close()
 
-	_, err := NewClient(server.URL, 50*time.Millisecond).Embed(context.Background(), "m", []string{"a"})
+	_, err := NewClient(server.URL, 50*time.Millisecond, "").Embed(context.Background(), "m", []string{"a"})
 	if err == nil {
 		t.Fatal("expected a timeout error, got nil")
 	}
@@ -106,11 +106,13 @@ func TestChat(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&gotBody); err != nil {
 			t.Errorf("decoding request: %v", err)
 		}
-		_, _ = w.Write([]byte(`{"message": {"role": "assistant", "content": "{\"entity\": \"users\"}"}, "done": true, "done_reason": "stop"}`))
+		_, _ = w.Write([]byte(`{"message": {"role": "assistant", "content": "{\"entity\": \"users\"}"}, "done": true, ` +
+			`"done_reason": "stop", "load_duration": 7000000, "prompt_eval_duration": 900000000, "prompt_eval_count": 1200, ` +
+			`"eval_duration": 300000000, "eval_count": 40}`))
 	}))
 	defer server.Close()
 
-	got, err := NewClient(server.URL, time.Second).Chat(context.Background(), ChatRequest{
+	got, err := NewClient(server.URL, time.Second, "30m").Chat(context.Background(), ChatRequest{
 		Model: "qwen3.5:9b",
 		Messages: []Message{
 			{Role: RoleSystem, Content: "rules"},
@@ -129,16 +131,27 @@ func TestChat(t *testing.T) {
 			map[string]any{"role": "system", "content": "rules"},
 			map[string]any{"role": "user", "content": "Get active users"},
 		},
-		"format":  map[string]any{"type": "object"},
-		"stream":  false,
-		"think":   false,
-		"options": map[string]any{"temperature": float64(0), "seed": float64(42), "num_predict": float64(512)},
+		"format":     map[string]any{"type": "object"},
+		"stream":     false,
+		"think":      false,
+		"options":    map[string]any{"temperature": float64(0), "seed": float64(42), "num_predict": float64(512)},
+		"keep_alive": "30m",
 	}
 	if diff := cmp.Diff(wantBody, gotBody); diff != "" {
 		t.Errorf("request body mismatch (-want +got):\n%s", diff)
 	}
-	if got != `{"entity": "users"}` {
-		t.Errorf("content = %q, want the assistant message content", got)
+	want := ChatResult{
+		Content: `{"entity": "users"}`,
+		Stats: ChatStats{
+			LoadDuration:       7 * time.Millisecond,
+			PromptEvalDuration: 900 * time.Millisecond,
+			PromptTokens:       1200,
+			EvalDuration:       300 * time.Millisecond,
+			AnswerTokens:       40,
+		},
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("chat result mismatch (-want +got):\n%s", diff)
 	}
 }
 
@@ -180,7 +193,7 @@ func TestChatErrors(t *testing.T) {
 			}))
 			defer server.Close()
 
-			_, err := NewClient(server.URL, time.Second).Chat(context.Background(), ChatRequest{Model: "m"})
+			_, err := NewClient(server.URL, time.Second, "").Chat(context.Background(), ChatRequest{Model: "m"})
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Fatalf("err = %v, want it to contain %q", err, tc.wantErr)
 			}
@@ -188,5 +201,28 @@ func TestChatErrors(t *testing.T) {
 				t.Errorf("errors.Is(err, ErrIncompleteAnswer) = %v, want %v", !tc.wantIncomplete, tc.wantIncomplete)
 			}
 		})
+	}
+}
+
+func TestLoadChatModel(t *testing.T) {
+	var gotBody map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/chat" {
+			t.Errorf("path = %s, want /api/chat", r.URL.Path)
+		}
+		if err := json.NewDecoder(r.Body).Decode(&gotBody); err != nil {
+			t.Errorf("decoding request: %v", err)
+		}
+		_, _ = w.Write([]byte(`{"model": "qwen3.5:9b", "done": true, "done_reason": "load"}`))
+	}))
+	defer server.Close()
+
+	if err := NewClient(server.URL, time.Second, "30m").LoadChatModel(context.Background(), "qwen3.5:9b"); err != nil {
+		t.Fatalf("load: %v", err)
+	}
+
+	want := map[string]any{"model": "qwen3.5:9b", "messages": []any{}, "keep_alive": "30m"}
+	if diff := cmp.Diff(want, gotBody); diff != "" {
+		t.Errorf("load request mismatch (-want +got):\n%s", diff)
 	}
 }

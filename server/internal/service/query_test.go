@@ -11,6 +11,7 @@ import (
 
 	"github.com/akshaymundra/ai-text-to-nosql/internal/constants"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/dynamoschema"
+	"github.com/akshaymundra/ai-text-to-nosql/internal/integrations/ollama"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/model"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/repo"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/service/compiler"
@@ -199,6 +200,12 @@ func TestCreateQueryValid(t *testing.T) {
 		},
 		Extraction: extraction.Extraction{Query: ir.Query{Entity: "users", Conditions: []ir.Condition{}}},
 		Retrieved:  []model.RetrievedPattern{{AccessPatternID: "ap-1", Distance: 0.2}},
+		Timings: RunTimings{
+			RetrievalEmbed: 40 * time.Millisecond,
+			Extraction:     1500 * time.Millisecond,
+			LLM:            ollama.ChatStats{PromptEvalDuration: 1100 * time.Millisecond, PromptTokens: 1200, AnswerTokens: 40},
+			Pipeline:       250 * time.Microsecond,
+		},
 	}}
 	queries := &fakeQueryStore{}
 	schemas := &fakeTableSchemaStore{schema: model.TableSchema{ID: "ts-1", ContentHash: "hash-1"}}
@@ -233,6 +240,20 @@ func TestCreateQueryValid(t *testing.T) {
 	}
 	if saved.ID != "q-1" || runner.gotRequest != "acme users" {
 		t.Errorf("saved ID %q, runner request %q; want q-1 and the user's text", saved.ID, runner.gotRequest)
+	}
+
+	timings := saved.Timings
+	timings.SaveMS, timings.TotalMS = 0, 0
+	wantTimings := types.QueryTimings{
+		RetrievalEmbedMS:       40,
+		ExtractionMS:           1500,
+		ExtractionPromptMS:     1100,
+		ExtractionPromptTokens: 1200,
+		ExtractionAnswerTokens: 40,
+		PipelineMS:             0.3,
+	}
+	if diff := cmp.Diff(wantTimings, timings); diff != "" {
+		t.Errorf("timings mismatch (-want +got):\n%s", diff)
 	}
 }
 

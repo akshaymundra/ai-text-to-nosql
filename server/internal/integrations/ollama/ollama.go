@@ -11,12 +11,14 @@ import (
 )
 
 type Client struct {
-	http *httpclient.Client
+	http      *httpclient.Client
+	keepAlive string
 }
 
 type embedRequest struct {
-	Model string   `json:"model"`
-	Input []string `json:"input"`
+	Model     string   `json:"model"`
+	Input     []string `json:"input"`
+	KeepAlive string   `json:"keep_alive,omitempty"`
 }
 
 type embedResponse struct {
@@ -52,25 +54,53 @@ type ChatRequest struct {
 }
 
 type chatRequest struct {
-	Model    string          `json:"model"`
-	Messages []Message       `json:"messages"`
-	Format   json.RawMessage `json:"format,omitempty"`
-	Stream   bool            `json:"stream"`
-	Think    bool            `json:"think"`
-	Options  Options         `json:"options"`
+	Model     string          `json:"model"`
+	Messages  []Message       `json:"messages"`
+	Format    json.RawMessage `json:"format,omitempty"`
+	Stream    bool            `json:"stream"`
+	Think     bool            `json:"think"`
+	Options   Options         `json:"options"`
+	KeepAlive string          `json:"keep_alive,omitempty"`
+}
+
+type loadRequest struct {
+	Model     string    `json:"model"`
+	Messages  []Message `json:"messages"`
+	KeepAlive string    `json:"keep_alive,omitempty"`
 }
 
 type chatResponse struct {
-	Message    Message `json:"message"`
-	DoneReason string  `json:"done_reason"`
+	Message            Message `json:"message"`
+	DoneReason         string  `json:"done_reason"`
+	LoadDuration       int64   `json:"load_duration"`
+	PromptEvalDuration int64   `json:"prompt_eval_duration"`
+	PromptEvalCount    int     `json:"prompt_eval_count"`
+	EvalDuration       int64   `json:"eval_duration"`
+	EvalCount          int     `json:"eval_count"`
+}
+
+// ChatStats is Ollama's own account of one answer: loading the model, reading the prompt and writing the answer.
+type ChatStats struct {
+	LoadDuration       time.Duration
+	PromptEvalDuration time.Duration
+	PromptTokens       int
+	EvalDuration       time.Duration
+	AnswerTokens       int
+}
+
+type ChatResult struct {
+	Content string
+	Stats   ChatStats
 }
 
 type errorResponse struct {
 	Error string `json:"error"`
 }
 
-func NewClient(baseURL string, timeout time.Duration) *Client {
-	return &Client{http: httpclient.New(baseURL, timeout)}
+// keepAlive is how long Ollama keeps a model in memory after each request (e.g. "30m"); its own default is 5m,
+// after which the next request pays the model load again.
+func NewClient(baseURL string, timeout time.Duration, keepAlive string) *Client {
+	return &Client{http: httpclient.New(baseURL, timeout), keepAlive: keepAlive}
 }
 
 func (c *Client) Embed(ctx context.Context, model string, inputs []string) ([][]float32, error) {
@@ -85,24 +115,44 @@ func (c *Client) Embed(ctx context.Context, model string, inputs []string) ([][]
 }
 
 // Chat never enables thinking: extraction wants the structured answer only, and thinking tokens cost seconds.
-func (c *Client) Chat(ctx context.Context, req ChatRequest) (string, error) {
+func (c *Client) Chat(ctx context.Context, req ChatRequest) (ChatResult, error) {
 	var resp chatResponse
 	err := c.http.Post(ctx, "/api/chat", chatRequest{
-		Model:    req.Model,
-		Messages: req.Messages,
-		Format:   req.Format,
-		Options:  req.Options,
+		Model:     req.Model,
+		Messages:  req.Messages,
+		Format:    req.Format,
+		Options:   req.Options,
+		KeepAlive: c.keepAlive,
 	}, &resp)
 	if err != nil {
-		return "", fmt.Errorf("ollama chat: %w", withOllamaMessage(err))
+		return ChatResult{}, fmt.Errorf("ollama chat: %w", withOllamaMessage(err))
 	}
 	if resp.DoneReason != "stop" {
-		return "", fmt.Errorf("ollama chat: %w: stopped early: %q", ErrIncompleteAnswer, resp.DoneReason)
+		return ChatResult{}, fmt.Errorf("ollama chat: %w: stopped early: %q", ErrIncompleteAnswer, resp.DoneReason)
 	}
 	if resp.Message.Content == "" {
-		return "", fmt.Errorf("ollama chat: %w: empty response", ErrIncompleteAnswer)
+		return ChatResult{}, fmt.Errorf("ollama chat: %w: empty response", ErrIncompleteAnswer)
 	}
-	return resp.Message.Content, nil
+	return ChatResult{
+		Content: resp.Message.Content,
+		Stats: ChatStats{
+			LoadDuration:       time.Duration(resp.LoadDuration),
+			PromptEvalDuration: time.Duration(resp.PromptEvalDuration),
+			PromptTokens:       resp.PromptEvalCount,
+			EvalDuration:       time.Duration(resp.EvalDuration),
+			AnswerTokens:       resp.EvalCount,
+		},
+	}, nil
+}
+
+// LoadChatModel loads a chat model into memory without generating anything: Ollama loads a model when a chat
+// request has no messages.
+func (c *Client) LoadChatModel(ctx context.Context, model string) error {
+	req := loadRequest{Model: model, Messages: []Message{}, KeepAlive: c.keepAlive}
+	if err := c.http.Post(ctx, "/api/chat", req, nil); err != nil {
+		return fmt.Errorf("ollama load %q: %w", model, withOllamaMessage(err))
+	}
+	return nil
 }
 
 func withOllamaMessage(err error) error {

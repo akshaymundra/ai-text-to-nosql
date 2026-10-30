@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 
 	"github.com/akshaymundra/ai-text-to-nosql/internal/constants"
+	"github.com/akshaymundra/ai-text-to-nosql/internal/integrations/ollama"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/model"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/service/compiler"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/service/extraction"
@@ -141,7 +144,7 @@ func TestRun(t *testing.T) {
 			if err != nil {
 				t.Fatalf("run: %v", err)
 			}
-			if diff := cmp.Diff(tc.want, got); diff != "" {
+			if diff := cmp.Diff(tc.want, got, cmpopts.IgnoreFields(Run{}, "Timings")); diff != "" {
 				t.Errorf("run mismatch (-want +got):\n%s", diff)
 			}
 		})
@@ -154,5 +157,22 @@ func TestRunRetrievalFailure(t *testing.T) {
 
 	if _, err := runner.Run(context.Background(), "ws-1", runRequest, extractNow); !errors.Is(err, failure) {
 		t.Fatalf("err = %v, want it to wrap %v", err, failure)
+	}
+}
+
+func TestRunRecordsModelStats(t *testing.T) {
+	stats := ollama.ChatStats{PromptEvalDuration: 900 * time.Millisecond, PromptTokens: 1200, AnswerTokens: 40}
+	chat := &fakeChatter{
+		answer: `{"entity": "users", "conditions": [{"field": "status", "operator": "eq", "value": "active"}], ` +
+			`"unmapped_terms": []}`,
+		stats: stats,
+	}
+
+	got, err := newTestRunner(usersSearcher(), chat).Run(context.Background(), "ws-1", runRequest, extractNow)
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if diff := cmp.Diff(stats, got.Timings.LLM); diff != "" {
+		t.Errorf("model stats mismatch (-want +got):\n%s", diff)
 	}
 }

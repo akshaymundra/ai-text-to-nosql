@@ -20,6 +20,7 @@ type Config struct {
 	JWTTTL          time.Duration
 	OllamaURL       string
 	OllamaTimeout   time.Duration
+	OllamaKeepAlive string
 	EmbeddingModel  string
 	ExtractionModel string
 	ExtractionSeed  int
@@ -54,8 +55,9 @@ func Init() {
 			JWTTTL:          getDurationEnv("JWT_TTL", 24*time.Hour),
 			OllamaURL:       getEnv("OLLAMA_URL", "http://localhost:11434"),
 			OllamaTimeout:   getDurationEnv("OLLAMA_TIMEOUT", 60*time.Second),
+			OllamaKeepAlive: getEnv("OLLAMA_KEEP_ALIVE", "30m"),
 			EmbeddingModel:  getEnv("EMBEDDING_MODEL", "qwen3-embedding:0.6b"),
-			ExtractionModel: getEnv("EXTRACTION_MODEL", "qwen3.5:9b"),
+			ExtractionModel: getEnv("EXTRACTION_MODEL", "qwen3.5:4b"),
 			ExtractionSeed:  getIntEnv("EXTRACTION_SEED", 42),
 
 			DynamoDBEndpoint:      getEnv("DYNAMODB_ENDPOINT", "http://localhost:8081"),

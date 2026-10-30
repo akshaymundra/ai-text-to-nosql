@@ -20,25 +20,27 @@ type fakeChatter struct {
 	gotRequest ollama.ChatRequest
 	called     bool
 	answer     string
+	stats      ollama.ChatStats
 	err        error
 }
 
-func (f *fakeChatter) Chat(ctx context.Context, req ollama.ChatRequest) (string, error) {
+func (f *fakeChatter) Chat(ctx context.Context, req ollama.ChatRequest) (ollama.ChatResult, error) {
 	f.gotRequest = req
 	f.called = true
-	return f.answer, f.err
+	return ollama.ChatResult{Content: f.answer, Stats: f.stats}, f.err
 }
 
 var extractNow = time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 
 func TestExtract(t *testing.T) {
 	chat := &fakeChatter{answer: `{"entity": "users", "conditions": [` +
-		`{"field": "status", "operator": "eq", "value": "active"}], "unmapped_terms": []}`}
+		`{"field": "status", "operator": "eq", "value": "active"}], "unmapped_terms": []}`,
+		stats: ollama.ChatStats{PromptTokens: 1200, AnswerTokens: 40}}
 	extractor := NewExtractor(chat, "qwen3.5:9b", 42)
 
-	got, rejection, err := extractor.Extract(context.Background(), usersTables, "Active users", extractNow)
-	if err != nil || rejection != nil {
-		t.Fatalf("extract: err %v, rejection %v", err, rejection)
+	got, err := extractor.Extract(context.Background(), usersTables, "Active users", extractNow)
+	if err != nil || got.Rejection != nil {
+		t.Fatalf("extract: err %v, rejection %v", err, got.Rejection)
 	}
 
 	wantSchema, err := extraction.Schema(usersTables)
@@ -58,14 +60,17 @@ func TestExtract(t *testing.T) {
 		t.Errorf("chat request mismatch (-want +got):\n%s", diff)
 	}
 
-	want := extraction.Extraction{
-		Query: ir.Query{Entity: "users", Conditions: []ir.Condition{
-			{Field: "status", Operator: ir.OpEq, Value: "active"},
-		}},
-		UnmappedTerms: []string{},
+	want := ExtractResult{
+		Extraction: extraction.Extraction{
+			Query: ir.Query{Entity: "users", Conditions: []ir.Condition{
+				{Field: "status", Operator: ir.OpEq, Value: "active"},
+			}},
+			UnmappedTerms: []string{},
+		},
+		LLM: ollama.ChatStats{PromptTokens: 1200, AnswerTokens: 40},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("extraction mismatch (-want +got):\n%s", diff)
+		t.Errorf("extract result mismatch (-want +got):\n%s", diff)
 	}
 }
 
@@ -101,12 +106,12 @@ func TestExtractRejections(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, rejection, err := NewExtractor(tc.chat, "m", 42).
+			got, err := NewExtractor(tc.chat, "m", 42).
 				Extract(context.Background(), tc.tables, "Active users", extractNow)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if diff := cmp.Diff(&ir.Rejection{Code: tc.wantCode}, rejection); diff != "" {
+			if diff := cmp.Diff(&ir.Rejection{Code: tc.wantCode}, got.Rejection); diff != "" {
 				t.Errorf("rejection mismatch (-want +got):\n%s", diff)
 			}
 			if tc.chat.called != tc.wantCalled {
@@ -118,10 +123,10 @@ func TestExtractRejections(t *testing.T) {
 
 func TestExtractOllamaFailureIsAnError(t *testing.T) {
 	failure := errors.New("connection refused")
-	_, rejection, err := NewExtractor(&fakeChatter{err: failure}, "m", 42).
+	got, err := NewExtractor(&fakeChatter{err: failure}, "m", 42).
 		Extract(context.Background(), usersTables, "Active users", extractNow)
 
-	if !errors.Is(err, failure) || rejection != nil {
-		t.Fatalf("err = %v, rejection = %v; want the Ollama error and no rejection", err, rejection)
+	if !errors.Is(err, failure) || got.Rejection != nil {
+		t.Fatalf("err = %v, rejection = %v; want the Ollama error and no rejection", err, got.Rejection)
 	}
 }

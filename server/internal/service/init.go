@@ -28,7 +28,7 @@ type accessPatternSearcher interface {
 }
 
 type chatter interface {
-	Chat(ctx context.Context, req ollama.ChatRequest) (string, error)
+	Chat(ctx context.Context, req ollama.ChatRequest) (ollama.ChatResult, error)
 }
 
 type queryRunner interface {

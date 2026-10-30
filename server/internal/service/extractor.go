@@ -16,6 +16,12 @@ import (
 // such an answer with done_reason "length", which becomes EXTRACTION_FAILED instead of a request that hangs.
 const maxAnswerTokens = 512
 
+type ExtractResult struct {
+	Extraction extraction.Extraction
+	Rejection  *ir.Rejection
+	LLM        ollama.ChatStats
+}
+
 // Extract asks the model for the request's IR. An unusable answer is a rejection, never a retry: retries would
 // make results depend on luck and hide prompt problems the eval set should show.
 func (e *Extractor) Extract(
@@ -23,13 +29,13 @@ func (e *Extractor) Extract(
 	tables []dynamoschema.Table,
 	request string,
 	now time.Time,
-) (extraction.Extraction, *ir.Rejection, error) {
+) (ExtractResult, error) {
 	if len(tables) == 0 {
-		return extraction.Extraction{}, &ir.Rejection{Code: constants.RejectCodeNoSchemas}, nil
+		return ExtractResult{Rejection: &ir.Rejection{Code: constants.RejectCodeNoSchemas}}, nil
 	}
 	schema, err := extraction.Schema(tables)
 	if err != nil {
-		return extraction.Extraction{}, nil, err
+		return ExtractResult{}, err
 	}
 
 	answer, err := e.chat.Chat(ctx, ollama.ChatRequest{
@@ -42,15 +48,15 @@ func (e *Extractor) Extract(
 		Options: ollama.Options{Temperature: 0, Seed: e.seed, NumPredict: maxAnswerTokens},
 	})
 	if errors.Is(err, ollama.ErrIncompleteAnswer) {
-		return extraction.Extraction{}, &ir.Rejection{Code: constants.RejectCodeExtractionFailed}, nil
+		return ExtractResult{Rejection: &ir.Rejection{Code: constants.RejectCodeExtractionFailed}}, nil
 	}
 	if err != nil {
-		return extraction.Extraction{}, nil, err
+		return ExtractResult{}, err
 	}
 
-	extracted, err := extraction.Parse(answer)
+	extracted, err := extraction.Parse(answer.Content)
 	if err != nil {
-		return extraction.Extraction{}, &ir.Rejection{Code: constants.RejectCodeExtractionFailed}, nil
+		return ExtractResult{Rejection: &ir.Rejection{Code: constants.RejectCodeExtractionFailed}, LLM: answer.Stats}, nil
 	}
-	return extracted, nil, nil
+	return ExtractResult{Extraction: extracted, LLM: answer.Stats}, nil
 }

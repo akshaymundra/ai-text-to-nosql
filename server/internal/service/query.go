@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/akshaymundra/ai-text-to-nosql/internal/apperror"
@@ -32,20 +33,33 @@ type QueryResult struct {
 
 const queryListLimit = 50
 
-func (s *QueryService) Create(ctx context.Context, workspaceID string, req types.CreateQueryRequest) (model.Query, error) {
+func (s *QueryService) Create(
+	ctx context.Context,
+	workspaceID string,
+	req types.CreateQueryRequest,
+) (types.CreateQueryResponse, error) {
 	start := time.Now()
 	run, err := s.runner.Run(ctx, workspaceID, req.Query, start.UTC())
 	if err != nil {
-		return model.Query{}, err
+		return types.CreateQueryResponse{}, err
 	}
 	latency := time.Since(start)
 
 	q, err := s.queryRecord(ctx, workspaceID, req.Query, run)
 	if err != nil {
-		return model.Query{}, err
+		return types.CreateQueryResponse{}, err
 	}
 	q.LatencyMS = int(latency.Milliseconds())
-	return s.queries.Create(ctx, q)
+
+	saveStart := time.Now()
+	saved, err := s.queries.Create(ctx, q)
+	if err != nil {
+		return types.CreateQueryResponse{}, err
+	}
+	return types.CreateQueryResponse{
+		Query:   saved,
+		Timings: queryTimings(run.Timings, time.Since(saveStart), time.Since(start)),
+	}, nil
 }
 
 func (s *QueryService) List(ctx context.Context, workspaceID string) ([]model.Query, error) {
@@ -174,4 +188,26 @@ func (s *QueryService) queryRecord(ctx context.Context, workspaceID, request str
 		q.IndexName = &result.Index
 	}
 	return q, nil
+}
+
+func queryTimings(t RunTimings, save, total time.Duration) types.QueryTimings {
+	return types.QueryTimings{
+		RetrievalEmbedMS:       milliseconds(t.RetrievalEmbed),
+		RetrievalSearchMS:      milliseconds(t.RetrievalSearch),
+		ExtractionMS:           milliseconds(t.Extraction),
+		ExtractionModelLoadMS:  milliseconds(t.LLM.LoadDuration),
+		ExtractionPromptMS:     milliseconds(t.LLM.PromptEvalDuration),
+		ExtractionPromptTokens: t.LLM.PromptTokens,
+		ExtractionAnswerMS:     milliseconds(t.LLM.EvalDuration),
+		ExtractionAnswerTokens: t.LLM.AnswerTokens,
+		PipelineMS:             milliseconds(t.Pipeline),
+		SuggestionMS:           milliseconds(t.Suggestion),
+		SaveMS:                 milliseconds(save),
+		TotalMS:                milliseconds(total),
+	}
+}
+
+// milliseconds keeps one decimal so sub-millisecond steps (the deterministic pipeline) do not read as zero.
+func milliseconds(d time.Duration) float64 {
+	return math.Round(float64(d.Microseconds())/100) / 10
 }

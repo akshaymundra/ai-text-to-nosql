@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/akshaymundra/ai-text-to-nosql/internal/dynamoschema"
+	"github.com/akshaymundra/ai-text-to-nosql/internal/integrations/ollama"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/model"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/service/extraction"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/service/ir"
@@ -19,6 +20,17 @@ type Run struct {
 	Result     QueryResult
 	Extraction extraction.Extraction
 	Retrieved  []model.RetrievedPattern
+	Timings    RunTimings
+}
+
+// RunTimings records where a request spent its time, step by step, so slow steps can be found and optimised.
+type RunTimings struct {
+	RetrievalEmbed  time.Duration
+	RetrievalSearch time.Duration
+	Extraction      time.Duration
+	LLM             ollama.ChatStats
+	Pipeline        time.Duration
+	Suggestion      time.Duration
 }
 
 // Run turns a request into a compiled query or a rejection: retrieve tables, extract the IR, run the
@@ -28,25 +40,43 @@ func (r *QueryRunner) Run(ctx context.Context, workspaceID, request string, now 
 	if err != nil {
 		return Run{}, err
 	}
+	timings := RunTimings{RetrievalEmbed: retrieved.EmbedDuration, RetrievalSearch: retrieved.SearchDuration}
 
-	extracted, rejection, err := r.extractor.Extract(ctx, retrieved.Tables, request, now)
+	extractStart := time.Now()
+	extracted, err := r.extractor.Extract(ctx, retrieved.Tables, request, now)
 	if err != nil {
 		return Run{}, err
 	}
-	if rejection != nil {
-		return Run{Result: rejected([]ir.Rejection{*rejection}), Retrieved: retrieved.Patterns}, nil
+	timings.Extraction = time.Since(extractStart)
+	timings.LLM = extracted.LLM
+	if extracted.Rejection != nil {
+		return Run{
+			Result:    rejected([]ir.Rejection{*extracted.Rejection}),
+			Retrieved: retrieved.Patterns,
+			Timings:   timings,
+		}, nil
 	}
 
-	result, err := BuildQuery(extracted, retrieved.Tables, DefaultQueryLimit)
+	pipelineStart := time.Now()
+	result, err := BuildQuery(extracted.Extraction, retrieved.Tables, DefaultQueryLimit)
 	if err != nil {
 		return Run{}, err
 	}
-	if table, ok := dynamoschema.FindTable(retrieved.Tables, extracted.Query.Entity); ok {
+	timings.Pipeline = time.Since(pipelineStart)
+
+	suggestStart := time.Now()
+	if table, ok := dynamoschema.FindTable(retrieved.Tables, extracted.Extraction.Query.Entity); ok {
 		result.Rejections, err = r.suggester.Suggest(ctx, result.Rejections, table)
 		if err != nil {
 			return Run{}, err
 		}
 	}
+	timings.Suggestion = time.Since(suggestStart)
 
-	return Run{Result: result, Extraction: extracted, Retrieved: retrieved.Patterns}, nil
+	return Run{
+		Result:     result,
+		Extraction: extracted.Extraction,
+		Retrieved:  retrieved.Patterns,
+		Timings:    timings,
+	}, nil
 }

@@ -18,7 +18,7 @@ import (
 	"github.com/akshaymundra/ai-text-to-nosql/internal/utils"
 )
 
-func NewRoutes(logger *zap.Logger, db *pgxpool.Pool, cfg *config.Config) http.Handler {
+func NewRoutes(logger *zap.Logger, db *pgxpool.Pool, ollamaClient *ollama.Client, cfg *config.Config) http.Handler {
 	r := chi.NewRouter()
 
 	r.Use(middleware.Recoverer)
@@ -46,12 +46,17 @@ func NewRoutes(logger *zap.Logger, db *pgxpool.Pool, cfg *config.Config) http.Ha
 		json.NewEncoder(w).Encode(map[string]string{"status": "ready"})
 	})
 
-	r.Route("/api/v1", registerRoutes(logger, db, cfg))
+	r.Route("/api/v1", registerRoutes(logger, db, ollamaClient, cfg))
 
 	return r
 }
 
-func registerRoutes(logger *zap.Logger, db *pgxpool.Pool, cfg *config.Config) func(router chi.Router) {
+func registerRoutes(
+	logger *zap.Logger,
+	db *pgxpool.Pool,
+	ollamaClient *ollama.Client,
+	cfg *config.Config,
+) func(router chi.Router) {
 	allowLocalConnection := cfg.AppEnv == config.EnvDevelopment
 	authService := service.NewAuthService(
 		repo.NewWorkspaceRepo(db),
@@ -59,7 +64,6 @@ func registerRoutes(logger *zap.Logger, db *pgxpool.Pool, cfg *config.Config) fu
 		cfg.JWTTTL,
 		allowLocalConnection,
 	)
-	ollamaClient := ollama.NewClient(cfg.OllamaURL, cfg.OllamaTimeout)
 	tableSchemaRepo := repo.NewTableSchemaRepo(db)
 	tableSchemaService := service.NewTableSchemaService(tableSchemaRepo, ollamaClient, cfg.EmbeddingModel)
 	queryRunner := service.NewQueryRunner(

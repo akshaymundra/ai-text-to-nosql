@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/pgvector/pgvector-go"
 
 	"github.com/akshaymundra/ai-text-to-nosql/internal/dynamoschema"
@@ -87,7 +88,7 @@ func TestRetrieve(t *testing.T) {
 			{AccessPatternID: "ap-5", Distance: 0.51},
 		},
 	}
-	if diff := cmp.Diff(want, got); diff != "" {
+	if diff := cmp.Diff(want, got, cmpopts.IgnoreFields(Retrieved{}, "EmbedDuration", "SearchDuration")); diff != "" {
 		t.Errorf("retrieved mismatch (-want +got):\n%s", diff)
 	}
 }

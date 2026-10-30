@@ -36,7 +36,7 @@ func main() {
 
 	retriever := service.NewRetriever(
 		repo.NewAccessPatternRepo(db),
-		ollama.NewClient(cfg.OllamaURL, cfg.OllamaTimeout),
+		ollama.NewClient(cfg.OllamaURL, cfg.OllamaTimeout, cfg.OllamaKeepAlive),
 		cfg.EmbeddingModel,
 	)
 
