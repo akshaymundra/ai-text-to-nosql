@@ -15,6 +15,7 @@ import (
 	"github.com/akshaymundra/ai-text-to-nosql/internal/repo"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/service/compiler"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/service/dates"
+	"github.com/akshaymundra/ai-text-to-nosql/internal/service/explain"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/service/extraction"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/service/ir"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/service/planner"
@@ -29,6 +30,9 @@ type QueryResult struct {
 	Query      *compiler.QueryInput
 	Warnings   []planner.Warning
 	Rejections []ir.Rejection
+	// Explanation is set by BuildQuery for a valid query, and by QueryRunner for a rejected one, after field
+	// suggestions are attached.
+	Explanation string
 }
 
 const queryListLimit = 50
@@ -100,12 +104,13 @@ func BuildQuery(ex extraction.Extraction, tables []dynamoschema.Table, limit int
 	}
 
 	return QueryResult{
-		Status:     model.QueryStatusValid,
-		Table:      path.Table,
-		Index:      path.Index,
-		Query:      &input,
-		Warnings:   path.Warnings(),
-		Rejections: []ir.Rejection{},
+		Status:      model.QueryStatusValid,
+		Table:       path.Table,
+		Index:       path.Index,
+		Query:       &input,
+		Warnings:    path.Warnings(),
+		Rejections:  []ir.Rejection{},
+		Explanation: explain.Accepted(path),
 	}, nil
 }
 
@@ -134,7 +139,7 @@ func (s *QueryService) queryRecord(ctx context.Context, workspaceID, request str
 		UserText:      request,
 		Retrieved:     run.Retrieved,
 		Status:        result.Status,
-		Explanation:   "",
+		Explanation:   result.Explanation,
 		LLMModel:      s.extractionModel,
 		PromptVersion: extraction.PromptVersion,
 	}

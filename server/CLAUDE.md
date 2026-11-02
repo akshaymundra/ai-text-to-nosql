@@ -10,7 +10,7 @@ Repo layout: `server/` (this Go service) and `client/` (React frontend for schem
 
 Core principle: the LLM is only a parser (English to IR). Index selection, scan detection, validation and compilation are deterministic code. The IR never names an index; the planner picks it. Keep LLM output out of any decision the planner/validator owns.
 
-Pipeline (target, mostly unbuilt): schema retrieval (pgvector, one row per access pattern) → LLM intent extraction (Ollama structured output, enums from retrieved schema) → validator → dates (format check, widen pure-date bounds on timestamps) → access-path planner → compiler → `POST /api/v1/query`. Requests needing a scan are rejected; non-key conditions go to `FilterExpression` and return `valid` with a warning.
+Pipeline: schema retrieval (pgvector, one row per access pattern) → LLM intent extraction (Ollama structured output, enums from retrieved schema) → validator → dates (format check, widen pure-date bounds on timestamps) → access-path planner → compiler → `POST /api/v1/queries`. Requests needing a scan are rejected; non-key conditions go to `FilterExpression` and return `valid` with a warning. The `explain` stage turns the access path (valid) or the rejections (after field suggestions) into the saved `explanation`.
 
 Build order from `docs/idea.md`: planner/validator/compiler are pure code, built test-first with no LLM, before retrieval and LLM work.
 

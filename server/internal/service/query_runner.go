@@ -7,6 +7,7 @@ import (
 	"github.com/akshaymundra/ai-text-to-nosql/internal/dynamoschema"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/integrations/ollama"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/model"
+	"github.com/akshaymundra/ai-text-to-nosql/internal/service/explain"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/service/extraction"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/service/ir"
 )
@@ -50,8 +51,10 @@ func (r *QueryRunner) Run(ctx context.Context, workspaceID, request string, now 
 	timings.Extraction = time.Since(extractStart)
 	timings.LLM = extracted.LLM
 	if extracted.Rejection != nil {
+		result := rejected([]ir.Rejection{*extracted.Rejection})
+		result.Explanation = explain.Rejected(result.Rejections, dynamoschema.Table{})
 		return Run{
-			Result:    rejected([]ir.Rejection{*extracted.Rejection}),
+			Result:    result,
 			Retrieved: retrieved.Patterns,
 			Timings:   timings,
 		}, nil
@@ -65,13 +68,17 @@ func (r *QueryRunner) Run(ctx context.Context, workspaceID, request string, now 
 	timings.Pipeline = time.Since(pipelineStart)
 
 	suggestStart := time.Now()
-	if table, ok := dynamoschema.FindTable(retrieved.Tables, extracted.Extraction.Query.Entity); ok {
+	table, found := dynamoschema.FindTable(retrieved.Tables, extracted.Extraction.Query.Entity)
+	if found {
 		result.Rejections, err = r.suggester.Suggest(ctx, result.Rejections, table)
 		if err != nil {
 			return Run{}, err
 		}
 	}
 	timings.Suggestion = time.Since(suggestStart)
+	if result.Status == model.QueryStatusRejected {
+		result.Explanation = explain.Rejected(result.Rejections, table)
+	}
 
 	return Run{
 		Result:     result,

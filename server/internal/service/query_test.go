@@ -77,6 +77,10 @@ func TestBuildQuery(t *testing.T) {
 					{Code: constants.WarnCodeEventuallyConsistent},
 				},
 				Rejections: []ir.Rejection{},
+				Explanation: `Reads users through index organization-created-at-index where organization_id = "acme" ` +
+					`and created_at is between "2026-09-01T00:00:00Z" and "2026-09-30T23:59:59Z". Then keeps only ` +
+					`items where status = "active"; every item read before this filter still uses read capacity. ` +
+					`Index reads are eventually consistent, so very recent writes may be missing.`,
 			},
 		},
 		{
@@ -192,12 +196,13 @@ func TestCreateQueryValid(t *testing.T) {
 	input := &compiler.QueryInput{TableName: "users", KeyConditionExpression: "#n0 = :v0", Limit: DefaultQueryLimit}
 	runner := &fakeRunner{run: Run{
 		Result: QueryResult{
-			Status:     model.QueryStatusValid,
-			Table:      "users",
-			Index:      "organization-created-at-index",
-			Query:      input,
-			Warnings:   []planner.Warning{{Code: constants.WarnCodeEventuallyConsistent}},
-			Rejections: []ir.Rejection{},
+			Status:      model.QueryStatusValid,
+			Table:       "users",
+			Index:       "organization-created-at-index",
+			Query:       input,
+			Warnings:    []planner.Warning{{Code: constants.WarnCodeEventuallyConsistent}},
+			Rejections:  []ir.Rejection{},
+			Explanation: "Reads users through index organization-created-at-index.",
 		},
 		Extraction: extraction.Extraction{Query: ir.Query{Entity: "users", Conditions: []ir.Condition{}}},
 		Retrieved:  []model.RetrievedPattern{{AccessPatternID: "ap-1", Distance: 0.2}},
@@ -231,6 +236,7 @@ func TestCreateQueryValid(t *testing.T) {
 		QueryInput: json.RawMessage(`{"TableName":"users","KeyConditionExpression":"#n0 = :v0",` +
 			`"ExpressionAttributeNames":null,"ExpressionAttributeValues":null,"Limit":25}`),
 		Warnings:      json.RawMessage(`[{"code":"EVENTUALLY_CONSISTENT"}]`),
+		Explanation:   "Reads users through index organization-created-at-index.",
 		LLMModel:      "qwen3.5:9b",
 		PromptVersion: extraction.PromptVersion,
 	}

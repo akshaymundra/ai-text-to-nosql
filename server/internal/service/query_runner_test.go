@@ -82,6 +82,10 @@ func TestRun(t *testing.T) {
 						{Code: constants.WarnCodeEventuallyConsistent},
 					},
 					Rejections: []ir.Rejection{},
+					Explanation: `Reads users through index organization-created-at-index where organization_id = ` +
+						`"acme". Then keeps only items where status = "active"; every item read before this filter ` +
+						`still uses read capacity. Index reads are eventually consistent, so very recent writes may ` +
+						`be missing.`,
 				},
 				Extraction: extraction.Extraction{
 					Query: ir.Query{Entity: "users", Conditions: []ir.Condition{
@@ -99,9 +103,10 @@ func TestRun(t *testing.T) {
 			answer:   `{"entity": "users", "conditions": [], "unmapped_terms": ["account state"]}`,
 			want: Run{
 				Result: QueryResult{
-					Status:     model.QueryStatusRejected,
-					Warnings:   []planner.Warning{},
-					Rejections: []ir.Rejection{{Code: constants.RejectCodeUnknownField, Field: "account state", Suggestion: "status"}},
+					Status:      model.QueryStatusRejected,
+					Warnings:    []planner.Warning{},
+					Rejections:  []ir.Rejection{{Code: constants.RejectCodeUnknownField, Field: "account state", Suggestion: "status"}},
+					Explanation: `users has no field "account state". Did you mean "status"?`,
 				},
 				Extraction: extraction.Extraction{
 					Query:         ir.Query{Entity: "users", Conditions: []ir.Condition{}},
@@ -119,6 +124,8 @@ func TestRun(t *testing.T) {
 					Status:     model.QueryStatusRejected,
 					Warnings:   []planner.Warning{},
 					Rejections: []ir.Rejection{{Code: constants.RejectCodeExtractionFailed}},
+					Explanation: "The request could not be turned into a query. Try rephrasing it with the table " +
+						"and the exact values to match.",
 				},
 				Retrieved: retrieved,
 			},
@@ -128,9 +135,10 @@ func TestRun(t *testing.T) {
 			searcher: &fakePatternSearcher{},
 			want: Run{
 				Result: QueryResult{
-					Status:     model.QueryStatusRejected,
-					Warnings:   []planner.Warning{},
-					Rejections: []ir.Rejection{{Code: constants.RejectCodeNoSchemas}},
+					Status:      model.QueryStatusRejected,
+					Warnings:    []planner.Warning{},
+					Rejections:  []ir.Rejection{{Code: constants.RejectCodeNoSchemas}},
+					Explanation: "This workspace has no table schemas yet. Register a schema, then ask again.",
 				},
 				Retrieved: []model.RetrievedPattern{},
 			},
