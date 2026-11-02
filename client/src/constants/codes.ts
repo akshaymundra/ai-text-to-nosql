@@ -2,6 +2,7 @@ export const ERROR_CODES = {
   unauthorized: 'UNAUTHORIZED',
   network: 'NETWORK_ERROR',
   unknown: 'UNKNOWN_ERROR',
+  schemaChanged: 'SCHEMA_CHANGED',
 } as const
 
 // Short labels for server/internal/constants codes. Full explanations come from the server (queries.explanation).

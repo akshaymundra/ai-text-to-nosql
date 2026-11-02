@@ -8,6 +8,8 @@ import { ROUTES } from '@/constants/routes'
 import { ApiError } from '@/lib/api-client'
 import { formatDateTime, formatMs, prettyJson } from '@/lib/format'
 import type { QueryTimings } from '@/types/api'
+import { ExecutePanel } from './components/ExecutePanel'
+import { ExecutionHistory } from './components/ExecutionHistory'
 import { QueryStatusBadge } from './components/QueryStatusBadge'
 import { RejectionList } from './components/RejectionList'
 import { TimingsSummary } from './components/TimingsSummary'
@@ -66,7 +68,13 @@ export function QueryDetailPage() {
       {q.explanation && <Alert>{q.explanation}</Alert>}
       {q.rejections && q.rejections.length > 0 && <RejectionList rejections={q.rejections} />}
       {q.warnings && q.warnings.length > 0 && <WarningList warnings={q.warnings} />}
-      {q.query_input && <CodeBlock label="QueryInput" code={prettyJson(q.query_input)} />}
+      {q.query_input && (
+        <>
+          <CodeBlock label="QueryInput" code={prettyJson(q.query_input)} />
+          <ExecutePanel key={q.id} query={q} queryInput={q.query_input} />
+          <ExecutionHistory queryId={q.id} />
+        </>
+      )}
       {timings && (
         <Card title="Timings">
           <TimingsSummary timings={timings} />

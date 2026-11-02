@@ -14,3 +14,10 @@ export function prettyJson(value: unknown) {
 export function formatMs(ms: number) {
   return ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms)} ms`
 }
+
+export function formatCell(value: unknown) {
+  if (value === null || value === undefined) {
+    return ''
+  }
+  return typeof value === 'object' ? JSON.stringify(value) : String(value)
+}

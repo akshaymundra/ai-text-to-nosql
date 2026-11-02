@@ -7,6 +7,8 @@ export const ENDPOINTS = {
   schema: (tableName: string) => `/schemas/${encodeURIComponent(tableName)}`,
   queries: '/queries',
   query: (queryId: string) => `/queries/${encodeURIComponent(queryId)}`,
+  executeQuery: (queryId: string) => `/queries/${encodeURIComponent(queryId)}/execute`,
+  queryExecutions: (queryId: string) => `/queries/${encodeURIComponent(queryId)}/executions`,
 } as const
 
 export const QUERY_KEYS = {
@@ -14,4 +16,5 @@ export const QUERY_KEYS = {
   schema: (tableName: string) => ['schemas', tableName] as const,
   queries: ['queries'] as const,
   query: (queryId: string) => ['queries', queryId] as const,
+  executions: (queryId: string) => ['queries', queryId, 'executions'] as const,
 }

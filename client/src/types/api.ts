@@ -137,3 +137,26 @@ export type QueryTimings = {
 }
 
 export type CreateQueryResponse = SavedQuery & { timings: QueryTimings }
+
+// A cursor in DynamoDB JSON; sent back unchanged as start_key to read the next page.
+export type StartKey = Record<string, AttributeValue>
+
+export type Item = Record<string, unknown>
+
+export type QueryExecution = {
+  id: string
+  query_id: string
+  start_key: StartKey | null
+  last_evaluated_key: StartKey | null
+  item_count: number
+  scanned_count: number
+  consumed_capacity: number | null
+  error: string | null
+  duration_ms: number
+  created_at: string
+}
+
+export type ExecuteQueryResponse = {
+  execution: QueryExecution
+  items: Item[]
+}

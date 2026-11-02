@@ -1,6 +1,12 @@
 import { ENDPOINTS } from '@/constants/api'
 import { apiRequest } from '@/lib/api-client'
-import type { CreateQueryResponse, SavedQuery } from '@/types/api'
+import type {
+  CreateQueryResponse,
+  ExecuteQueryResponse,
+  QueryExecution,
+  SavedQuery,
+  StartKey,
+} from '@/types/api'
 
 export function listQueries() {
   return apiRequest<SavedQuery[]>(ENDPOINTS.queries)
@@ -15,4 +21,15 @@ export function createQuery(text: string) {
     method: 'POST',
     body: { query: text },
   })
+}
+
+export function executeQuery(queryId: string, startKey?: StartKey) {
+  return apiRequest<ExecuteQueryResponse>(ENDPOINTS.executeQuery(queryId), {
+    method: 'POST',
+    body: startKey ? { start_key: startKey } : {},
+  })
+}
+
+export function listExecutions(queryId: string) {
+  return apiRequest<QueryExecution[]>(ENDPOINTS.queryExecutions(queryId))
 }
