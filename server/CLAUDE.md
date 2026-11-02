@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Go service that turns natural-language requests into schema-grounded DynamoDB `QueryInput`s. Full design and Phase 1 scope live in `docs/idea.md`; read it before adding pipeline stages.
 
-Repo layout: `server/` (this Go service) and `client/` (planned frontend for configuring schemas and running queries). Git root is the parent dir.
+Repo layout: `server/` (this Go service) and `client/` (React frontend for schemas and queries, see `client/CLAUDE.md`). Git root is the parent dir.
 
 Core principle: the LLM is only a parser (English to IR). Index selection, scan detection, validation and compilation are deterministic code. The IR never names an index; the planner picks it. Keep LLM output out of any decision the planner/validator owns.
 

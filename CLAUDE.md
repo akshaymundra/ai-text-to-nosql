@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Repo layout
 
 - `server/`: Go service that turns natural-language requests into DynamoDB queries. Its own `server/CLAUDE.md` holds the commands, architecture and conventions; read it before working there.
-- `client/`: planned frontend for configuring schemas and running queries (empty for now).
+- `client/`: React + Vite + Tailwind frontend for registering a workspace, managing schemas and running queries against the API. Its own `client/CLAUDE.md` holds the commands, structure and conventions (theme tokens, constants); read it before working there.
 - Repo-level Claude setup lives in `.claude/` (graph skills, hooks) and `.mcp.json` (code-review-graph server). Service-specific skills live in `server/.claude/skills/`.
 
 ## Database changes: never by Claude
