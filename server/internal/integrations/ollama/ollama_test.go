@@ -26,13 +26,13 @@ func TestEmbed(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, time.Second, "")
+	client := NewClient(server.URL, time.Second, "30m")
 	got, err := client.Embed(context.Background(), "qwen3-embedding:0.6b", []string{"first", "second"})
 	if err != nil {
 		t.Fatalf("embed: %v", err)
 	}
 
-	wantRequest := embedRequest{Model: "qwen3-embedding:0.6b", Input: []string{"first", "second"}}
+	wantRequest := embedRequest{Model: "qwen3-embedding:0.6b", Input: []string{"first", "second"}, KeepAlive: "30m"}
 	if diff := cmp.Diff(wantRequest, gotRequest); diff != "" {
 		t.Errorf("request mismatch (-want +got):\n%s", diff)
 	}

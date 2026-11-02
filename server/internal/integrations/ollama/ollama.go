@@ -105,7 +105,7 @@ func NewClient(baseURL string, timeout time.Duration, keepAlive string) *Client 
 
 func (c *Client) Embed(ctx context.Context, model string, inputs []string) ([][]float32, error) {
 	var resp embedResponse
-	if err := c.http.Post(ctx, "/api/embed", embedRequest{Model: model, Input: inputs}, &resp); err != nil {
+	if err := c.http.Post(ctx, "/api/embed", embedRequest{Model: model, Input: inputs, KeepAlive: c.keepAlive}, &resp); err != nil {
 		return nil, fmt.Errorf("ollama embed: %w", withOllamaMessage(err))
 	}
 	if len(resp.Embeddings) != len(inputs) {
