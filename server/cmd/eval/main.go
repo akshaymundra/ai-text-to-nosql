@@ -10,7 +10,10 @@ import (
 
 	"github.com/akshaymundra/ai-text-to-nosql/evals"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/config"
+	"github.com/akshaymundra/ai-text-to-nosql/internal/dynamoschema"
+	"github.com/akshaymundra/ai-text-to-nosql/internal/integrations/dynamodb"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/integrations/ollama"
+	"github.com/akshaymundra/ai-text-to-nosql/internal/model"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/postgres"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/repo"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/service"
@@ -35,6 +38,14 @@ func main() {
 	if err != nil {
 		log.Fatalf("workspace %q: %v (run make register-demo first)", cfg.DemoWorkspace, err)
 	}
+	schemas, err := repo.NewTableSchemaRepo(db).List(ctx, workspace.ID)
+	if err != nil {
+		log.Fatal(err)
+	}
+	tables := make([]dynamoschema.Table, len(schemas))
+	for i, schema := range schemas {
+		tables[i] = schema.Definition
+	}
 	cases, err := evals.LoadCases(*dir)
 	if err != nil {
 		log.Fatal(err)
@@ -46,6 +57,11 @@ func main() {
 		service.NewExtractor(client, cfg.ExtractionModel, cfg.ExtractionSeed),
 		service.NewFieldSuggester(client, cfg.EmbeddingModel),
 	)
+	fetcher := rowFetcher{
+		client: dynamodb.NewClient(cfg.DynamoDBTimeout),
+		conn:   dynamodb.Connection{Region: cfg.DynamoDBRegion, EndpointURL: cfg.DynamoDBEndpoint},
+		tables: tables,
+	}
 
 	fmt.Printf("model %s  seed %d  prompt %s  embeddings %s  cases %d from %s\n\n",
 		cfg.ExtractionModel, cfg.ExtractionSeed, extraction.PromptVersion, cfg.EmbeddingModel, len(cases), *dir)
@@ -58,7 +74,11 @@ func main() {
 		if err != nil {
 			log.Fatalf("%s: %v", c.ID, err)
 		}
-		result, err := evals.Evaluate(c, run)
+		rows, err := fetcher.caseRows(ctx, c, run.Result)
+		if err != nil {
+			log.Fatalf("%s: %v (is DynamoDB Local running and seeded? make seed)", c.ID, err)
+		}
+		result, err := evals.Evaluate(c, run, rows)
 		if err != nil {
 			log.Fatalf("%s: %v", c.ID, err)
 		}
@@ -70,17 +90,22 @@ func main() {
 }
 
 func printResult(r evals.CaseResult, took time.Duration) {
-	label := "PASS"
-	if !r.Passed {
-		label = "FAIL"
+	fmt.Printf("%s %-40s %5.1fs  %s\n", passLabel(r.RowsPassed), r.Case.ID, took.Seconds(), r.Case.Request)
+	if r.RowsPassed != r.ExactPassed {
+		fmt.Printf("     exact %s\n", passLabel(r.ExactPassed))
 	}
-	fmt.Printf("%s %-40s %5.1fs  %s\n", label, r.Case.ID, took.Seconds(), r.Case.Request)
+	if r.EmptyReference() {
+		fmt.Println("     reference returns no rows: rows score uses exact")
+	}
+	if !r.RowsPassed && r.Case.Expect.Status == model.QueryStatusValid {
+		fmt.Printf("     rows expect %d, got %d\n", len(r.Rows.Expected), len(r.Rows.Got))
+	}
 	for _, rejection := range r.Run.Result.Rejections {
 		if rejection.Suggestion != "" {
 			fmt.Printf("     suggestion: %q -> %q\n", rejection.Field, rejection.Suggestion)
 		}
 	}
-	if r.Passed {
+	if r.ExactPassed {
 		return
 	}
 	fmt.Printf("     expect %s\n     got    %s\n", compact(r.Case.Expect), compact(r.Got))
@@ -95,18 +120,38 @@ func printResult(r evals.CaseResult, took time.Duration) {
 }
 
 func printSummary(results []evals.CaseResult, took time.Duration) {
-	passed := 0
+	rowsPassed, exactPassed, emptyReferences := 0, 0, 0
 	for _, r := range results {
-		if r.Passed {
-			passed++
+		if r.RowsPassed {
+			rowsPassed++
+		}
+		if r.ExactPassed {
+			exactPassed++
+		}
+		if r.EmptyReference() {
+			emptyReferences++
 		}
 	}
-	fmt.Println("\nby tag:")
+	fmt.Println("\nby tag:           rows   exact")
 	for _, s := range evals.ScoreByTag(results) {
-		fmt.Printf("  %-16s %2d/%-2d\n", s.Tag, s.Passed, s.Total)
+		fmt.Printf("  %-16s %2d/%-2d  %2d/%-2d\n", s.Tag, s.RowsPassed, s.Total, s.ExactPassed, s.Total)
 	}
-	fmt.Printf("\nscore %d/%d (%.0f%%) in %s\n",
-		passed, len(results), 100*float64(passed)/float64(len(results)), took.Round(time.Second))
+	fmt.Printf("\nscore %s by rows, %s exact, in %s\n",
+		ratio(rowsPassed, len(results)), ratio(exactPassed, len(results)), took.Round(time.Second))
+	if emptyReferences > 0 {
+		fmt.Printf("%d valid cases return no reference rows and were scored exact\n", emptyReferences)
+	}
+}
+
+func passLabel(passed bool) string {
+	if passed {
+		return "PASS"
+	}
+	return "FAIL"
+}
+
+func ratio(passed, total int) string {
+	return fmt.Sprintf("%d/%d (%.0f%%)", passed, total, 100*float64(passed)/float64(total))
 }
 
 func compact(v any) string {

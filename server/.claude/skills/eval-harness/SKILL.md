@@ -69,11 +69,16 @@ Rules:
 ```sh
 make test                       # includes go test ./evals: reference IR -> BuildQuery -> compare with expect, no LLM
 go test -run TestCases -v ./evals   # per-case PASS/FAIL
-make eval                       # step 5, not built yet: request -> Ollama extraction -> BuildQuery -> compare
+make eval                       # request -> retrieval -> Ollama extraction -> BuildQuery -> run on DynamoDB Local -> score
+make eval-holdout               # same over evals/holdout
 ```
 
 - `TestCases` proves every `expect` against the real schemas before any LLM is involved. A failure there is a wrong case or a pipeline regression, never the model.
-- `make eval` (planned) reuses `LoadCases` and `OutcomeOf`, and also diffs the extracted IR against `ir`: wrong IR = extraction (prompt/model); right IR but wrong query = planner/compiler bug, which needs a unit test too. It prints one line per case, a total score and a score per tag.
+- `make eval` needs DynamoDB Local running and seeded (`make seed`). It scores each case twice:
+  - **rows** (main score): the reference IR is built with `BuildQuery` and both queries run on DynamoDB Local (read only, every page). A valid case passes when both return the same rows, in any order; a rejected case passes on the same rejection code. A valid case whose reference returns no rows falls back to exact, and the summary counts those.
+  - **exact**: the extracted outcome equals `expect`.
+- Rows can pass by coincidence of seed data (4b's h01 reads `due_date` for "billed" and still returns the reference rows), so read both numbers and the cases where they differ.
+- It also diffs the extracted IR against `ir`: wrong IR = extraction (prompt/model); right IR but wrong query = planner/compiler bug, which needs a unit test too. It prints one line per case, both scores and both scores per tag.
 - Ollama settings are part of the result: pinned model tag, `temperature: 0`, fixed `seed`. Structured output via the `format` JSON schema works with **local Ollama only**; Ollama Cloud does not support it, so cloud runs score extraction without schema enforcement.
 
 ## Workflow rules

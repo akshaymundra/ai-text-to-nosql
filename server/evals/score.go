@@ -1,32 +1,44 @@
 package evals
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/akshaymundra/ai-text-to-nosql/internal/model"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/service"
 )
 
+// Rows are the items each side's query returned on DynamoDB Local, all pages. A rejected side has none.
+type Rows struct {
+	Expected []map[string]any
+	Got      []map[string]any
+}
+
 type CaseResult struct {
-	Case   Case
-	Run    service.Run
-	Got    Outcome
-	Passed bool
-	Diff   string
-	IRDiff string
+	Case        Case
+	Run         service.Run
+	Got         Outcome
+	Rows        Rows
+	ExactPassed bool
+	RowsPassed  bool
+	Diff        string
+	IRDiff      string
 }
 
 type TagScore struct {
-	Tag    string
-	Passed int
-	Total  int
+	Tag         string
+	ExactPassed int
+	RowsPassed  int
+	Total       int
 }
 
-// Evaluate scores one run. Pass or fail compares outcomes only; IRDiff says whether a failure started in
+// Evaluate scores one run twice. Exact compares outcomes; rows compares what the user would see: the same rows
+// for a valid case, the same rejection code for a rejected one. IRDiff says whether a failure started in
 // extraction (the model's IR differs from the reference) or later in the pipeline.
-func Evaluate(c Case, run service.Run) (CaseResult, error) {
+func Evaluate(c Case, run service.Run, rows Rows) (CaseResult, error) {
 	got, err := OutcomeOf(run.Result)
 	if err != nil {
 		return CaseResult{}, err
@@ -36,14 +48,36 @@ func Evaluate(c Case, run service.Run) (CaseResult, error) {
 	reference := Extraction{IR: c.IR, UnmappedTerms: c.UnmappedTerms}
 	extracted := Extraction{IR: run.Extraction.Query, UnmappedTerms: run.Extraction.UnmappedTerms}
 
-	return CaseResult{
-		Case:   c,
-		Run:    run,
-		Got:    got,
-		Passed: diff == "",
-		Diff:   diff,
-		IRDiff: cmp.Diff(reference, extracted, cmp.Comparer(sameTerms)),
-	}, nil
+	result := CaseResult{
+		Case:        c,
+		Run:         run,
+		Got:         got,
+		Rows:        rows,
+		ExactPassed: diff == "",
+		Diff:        diff,
+		IRDiff:      cmp.Diff(reference, extracted, cmp.Comparer(sameTerms)),
+	}
+	result.RowsPassed = result.rowsPassed()
+	return result, nil
+}
+
+// EmptyReference reports a valid case whose reference query returns no rows. Any wrong query returning nothing
+// would match it, so its rows score falls back to the exact one.
+func (r CaseResult) EmptyReference() bool {
+	return r.Case.Expect.Status == model.QueryStatusValid && len(r.Rows.Expected) == 0
+}
+
+func (r CaseResult) rowsPassed() bool {
+	if r.Case.Expect.Status == model.QueryStatusRejected {
+		return r.Got.Status == model.QueryStatusRejected && r.Got.Code == r.Case.Expect.Code
+	}
+	if r.Got.Status != model.QueryStatusValid {
+		return false
+	}
+	if r.EmptyReference() {
+		return r.ExactPassed
+	}
+	return sameRows(r.Rows.Expected, r.Rows.Got)
 }
 
 // ScoreByTag counts passes per tag, sorted by tag name.
@@ -57,8 +91,11 @@ func ScoreByTag(results []CaseResult) []TagScore {
 				byTag[tag] = score
 			}
 			score.Total++
-			if r.Passed {
-				score.Passed++
+			if r.ExactPassed {
+				score.ExactPassed++
+			}
+			if r.RowsPassed {
+				score.RowsPassed++
 			}
 		}
 	}
@@ -69,6 +106,21 @@ func ScoreByTag(results []CaseResult) []TagScore {
 	}
 	slices.SortFunc(scores, func(a, b TagScore) int { return strings.Compare(a.Tag, b.Tag) })
 	return scores
+}
+
+// sameRows ignores order: two indexes can return the same items in a different order.
+func sameRows(a, b []map[string]any) bool {
+	return slices.Equal(sortedItems(a), sortedItems(b))
+}
+
+// sortedItems prints each item with fmt, which sorts map keys, so equal items print the same.
+func sortedItems(items []map[string]any) []string {
+	printed := make([]string, len(items))
+	for i, item := range items {
+		printed[i] = fmt.Sprint(item)
+	}
+	slices.Sort(printed)
+	return printed
 }
 
 // sameTerms treats a missing list and an empty one as equal: the model returns [] where cases omit the key.
