@@ -10,6 +10,7 @@ import (
 	"github.com/akshaymundra/ai-text-to-nosql/internal/integrations/ollama"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/postgres"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/routes"
+	"github.com/akshaymundra/ai-text-to-nosql/internal/service/extraction"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.uber.org/zap"
 )
@@ -42,14 +43,15 @@ func NewApp(ctx context.Context, cfg *config.Config) (*App, error) {
 	return app, nil
 }
 
-// warmUpModels loads both models while the server starts, so the first request does not pay several seconds of
-// model loading. It runs in the background: the server serves immediately, and a failure only costs that speed-up.
+// warmUpModels loads both models while the server starts, and has the extraction model read today's static prompt
+// (rules and date, no tables), so the first request pays neither the model load nor reading the rules. It runs in
+// the background: the server serves immediately, and a failure only costs that speed-up.
 func warmUpModels(ctx context.Context, client *ollama.Client, cfg *config.Config, logger *zap.Logger) {
 	start := time.Now()
 	if _, err := client.Embed(ctx, cfg.EmbeddingModel, []string{"warm up"}); err != nil {
 		logger.Warn("loading embedding model", zap.String("model", cfg.EmbeddingModel), zap.Error(err))
 	}
-	if err := client.LoadChatModel(ctx, cfg.ExtractionModel); err != nil {
+	if err := client.WarmUpChat(ctx, cfg.ExtractionModel, extraction.SystemPrompt(nil, time.Now())); err != nil {
 		logger.Warn("loading extraction model", zap.String("model", cfg.ExtractionModel), zap.Error(err))
 	}
 	logger.Info("models loaded",

@@ -204,7 +204,7 @@ func TestChatErrors(t *testing.T) {
 	}
 }
 
-func TestLoadChatModel(t *testing.T) {
+func TestWarmUpChat(t *testing.T) {
 	var gotBody map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/chat" {
@@ -213,16 +213,24 @@ func TestLoadChatModel(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&gotBody); err != nil {
 			t.Errorf("decoding request: %v", err)
 		}
-		_, _ = w.Write([]byte(`{"model": "qwen3.5:9b", "done": true, "done_reason": "load"}`))
+		_, _ = w.Write([]byte(`{"model": "qwen3.5:9b", "done": true, "done_reason": "length"}`))
 	}))
 	defer server.Close()
 
-	if err := NewClient(server.URL, time.Second, "30m").LoadChatModel(context.Background(), "qwen3.5:9b"); err != nil {
-		t.Fatalf("load: %v", err)
+	client := NewClient(server.URL, time.Second, "30m")
+	if err := client.WarmUpChat(context.Background(), "qwen3.5:9b", "You turn a request into JSON."); err != nil {
+		t.Fatalf("warm up: %v", err)
 	}
 
-	want := map[string]any{"model": "qwen3.5:9b", "messages": []any{}, "keep_alive": "30m"}
+	want := map[string]any{
+		"model":      "qwen3.5:9b",
+		"messages":   []any{map[string]any{"role": "system", "content": "You turn a request into JSON."}},
+		"stream":     false,
+		"think":      false,
+		"options":    map[string]any{"temperature": 0.0, "seed": 0.0, "num_predict": 1.0},
+		"keep_alive": "30m",
+	}
 	if diff := cmp.Diff(want, gotBody); diff != "" {
-		t.Errorf("load request mismatch (-want +got):\n%s", diff)
+		t.Errorf("warm up request mismatch (-want +got):\n%s", diff)
 	}
 }

@@ -63,12 +63,6 @@ type chatRequest struct {
 	KeepAlive string          `json:"keep_alive,omitempty"`
 }
 
-type loadRequest struct {
-	Model     string    `json:"model"`
-	Messages  []Message `json:"messages"`
-	KeepAlive string    `json:"keep_alive,omitempty"`
-}
-
 type chatResponse struct {
 	Message            Message `json:"message"`
 	DoneReason         string  `json:"done_reason"`
@@ -145,12 +139,17 @@ func (c *Client) Chat(ctx context.Context, req ChatRequest) (ChatResult, error) 
 	}, nil
 }
 
-// LoadChatModel loads a chat model into memory without generating anything: Ollama loads a model when a chat
-// request has no messages.
-func (c *Client) LoadChatModel(ctx context.Context, model string) error {
-	req := loadRequest{Model: model, Messages: []Message{}, KeepAlive: c.keepAlive}
+// WarmUpChat loads a chat model and has it read systemPrompt, generating a single token. Ollama keeps the prompt
+// it last read in its cache, so the next chat whose system prompt starts with the same text only reads the rest.
+func (c *Client) WarmUpChat(ctx context.Context, model, systemPrompt string) error {
+	req := chatRequest{
+		Model:     model,
+		Messages:  []Message{{Role: RoleSystem, Content: systemPrompt}},
+		Options:   Options{NumPredict: 1},
+		KeepAlive: c.keepAlive,
+	}
 	if err := c.http.Post(ctx, "/api/chat", req, nil); err != nil {
-		return fmt.Errorf("ollama load %q: %w", model, withOllamaMessage(err))
+		return fmt.Errorf("ollama warm up %q: %w", model, withOllamaMessage(err))
 	}
 	return nil
 }
