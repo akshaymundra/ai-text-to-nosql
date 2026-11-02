@@ -4,4 +4,8 @@ export const ROUTES = {
   register: '/register',
   queries: '/queries',
   schemas: '/schemas',
+  schemaDetail: '/schemas/:tableName',
 } as const
+
+export const schemaPath = (tableName: string) =>
+  `${ROUTES.schemas}/${encodeURIComponent(tableName)}`
