@@ -182,3 +182,20 @@ func TestNormalizeDoesNotModifyInput(t *testing.T) {
 		t.Errorf("input bounds changed (-want +got):\n%s", diff)
 	}
 }
+
+func TestNormalizeKeepsSortAndLimit(t *testing.T) {
+	q := ir.Query{
+		Entity:     "tasks",
+		Conditions: []ir.Condition{{Field: "due_date", Operator: ir.OpEq, Value: "2026-10-01"}},
+		Sort:       &ir.Sort{Field: "created_at", Direction: ir.SortDesc},
+		Limit:      10,
+	}
+
+	got, rejections := Normalize(q, tasksTable)
+	if len(rejections) > 0 {
+		t.Fatalf("unexpected rejections: %v", rejections)
+	}
+	if diff := cmp.Diff(q, got); diff != "" {
+		t.Errorf("query mismatch (-want +got):\n%s", diff)
+	}
+}

@@ -67,9 +67,27 @@ func (o Operator) Rule() (OperatorRule, bool) {
 	return rule, ok
 }
 
+type SortDirection string
+
+const (
+	SortAsc  SortDirection = "asc"
+	SortDesc SortDirection = "desc"
+)
+
+// MaxLimit is the most items one request may ask for.
+const MaxLimit = 100
+
+type Sort struct {
+	Field     string        `json:"field"`
+	Direction SortDirection `json:"direction"`
+}
+
+// Limit 0 means the request asked for no particular number of items.
 type Query struct {
 	Entity     string      `json:"entity"`
 	Conditions []Condition `json:"conditions"`
+	Sort       *Sort       `json:"sort,omitempty"`
+	Limit      int         `json:"limit,omitempty"`
 }
 
 type Condition struct {

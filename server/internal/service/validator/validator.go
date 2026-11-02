@@ -20,7 +20,25 @@ func Validate(q ir.Query, tables []dynamoschema.Table) (dynamoschema.Table, []ir
 			rejections = append(rejections, ir.Rejection{Code: code, Field: c.Field})
 		}
 	}
+	if q.Sort != nil {
+		if code, ok := checkSort(*q.Sort, table); !ok {
+			rejections = append(rejections, ir.Rejection{Code: code, Field: q.Sort.Field})
+		}
+	}
+	if q.Limit < 0 || q.Limit > ir.MaxLimit {
+		rejections = append(rejections, ir.Rejection{Code: constants.RejectCodeInvalidLimit, Field: "limit"})
+	}
 	return table, rejections
+}
+
+func checkSort(s ir.Sort, table dynamoschema.Table) (constants.RejectionCode, bool) {
+	if _, ok := table.Attribute(s.Field); !ok {
+		return constants.RejectCodeUnknownField, false
+	}
+	if s.Direction != ir.SortAsc && s.Direction != ir.SortDesc {
+		return constants.RejectCodeInvalidValue, false
+	}
+	return "", true
 }
 
 func checkCondition(c ir.Condition, table dynamoschema.Table) (constants.RejectionCode, bool) {

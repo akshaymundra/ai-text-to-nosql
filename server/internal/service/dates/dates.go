@@ -15,7 +15,8 @@ const (
 // Timestamps sort as strings, so a pure date bound must be widened to the right time of day
 // or ranges silently drop items from the last day.
 func Normalize(q ir.Query, table dynamoschema.Table) (ir.Query, []ir.Rejection) {
-	normalized := ir.Query{Entity: q.Entity, Conditions: make([]ir.Condition, 0, len(q.Conditions))}
+	normalized := q
+	normalized.Conditions = make([]ir.Condition, 0, len(q.Conditions))
 	rejections := []ir.Rejection{}
 	for _, c := range q.Conditions {
 		attr, _ := table.Attribute(c.Field)

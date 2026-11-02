@@ -92,6 +92,8 @@ func rejectionSentence(r ir.Rejection, table dynamoschema.Table) string {
 		return fmt.Sprintf("A value for %q is not a %s.", r.Field, attr.Type)
 	case constants.RejectCodeInvalidRange:
 		return fmt.Sprintf("The range for %q starts after it ends.", r.Field)
+	case constants.RejectCodeInvalidLimit:
+		return fmt.Sprintf("A request can ask for 1 to %d items.", ir.MaxLimit)
 	case constants.RejectCodeInvalidDateFormat:
 		attr, _ := table.Attribute(r.Field)
 		return fmt.Sprintf("The value for %q must be %s.", r.Field, formatHints[attr.Format])

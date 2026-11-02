@@ -165,6 +165,7 @@ func TestRejectedCoversEveryCode(t *testing.T) {
 		constants.RejectCodeUnknownTable, constants.RejectCodeUnknownField, constants.RejectCodeUnknownOperator,
 		constants.RejectCodeOperatorTypeMismatch, constants.RejectCodeInvalidValue, constants.RejectCodeTooManyValues,
 		constants.RejectCodeValueTypeMismatch, constants.RejectCodeInvalidRange, constants.RejectCodeInvalidDateFormat,
+		constants.RejectCodeInvalidLimit,
 		constants.RejectCodeNoSchemas, constants.RejectCodeExtractionFailed, constants.RejectCodeScanRequired,
 		constants.RejectCodeInvalidKeyCondition, constants.RejectCodeMultipleKeyConditions,
 		constants.RejectCodeEmptyKeyValue,

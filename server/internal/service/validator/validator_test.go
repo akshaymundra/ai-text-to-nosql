@@ -67,6 +67,40 @@ func TestValidate(t *testing.T) {
 			want:      []ir.Rejection{},
 		},
 		{
+			name: "sort and limit within bounds",
+			query: ir.Query{
+				Entity: "users",
+				Sort:   &ir.Sort{Field: "created_at", Direction: ir.SortDesc},
+				Limit:  ir.MaxLimit,
+			},
+			wantTable: "users",
+			want:      []ir.Rejection{},
+		},
+		{
+			name:      "sort on an unknown field",
+			query:     ir.Query{Entity: "users", Sort: &ir.Sort{Field: "email", Direction: ir.SortAsc}},
+			wantTable: "users",
+			want:      []ir.Rejection{{Code: constants.RejectCodeUnknownField, Field: "email"}},
+		},
+		{
+			name:      "sort direction other than asc or desc",
+			query:     ir.Query{Entity: "users", Sort: &ir.Sort{Field: "created_at", Direction: "newest"}},
+			wantTable: "users",
+			want:      []ir.Rejection{{Code: constants.RejectCodeInvalidValue, Field: "created_at"}},
+		},
+		{
+			name:      "limit above the maximum",
+			query:     ir.Query{Entity: "users", Limit: ir.MaxLimit + 1},
+			wantTable: "users",
+			want:      []ir.Rejection{{Code: constants.RejectCodeInvalidLimit, Field: "limit"}},
+		},
+		{
+			name:      "negative limit",
+			query:     ir.Query{Entity: "users", Limit: -1},
+			wantTable: "users",
+			want:      []ir.Rejection{{Code: constants.RejectCodeInvalidLimit, Field: "limit"}},
+		},
+		{
 			name:  "unknown table",
 			query: ir.Query{Entity: "people"},
 			want:  []ir.Rejection{{Code: constants.RejectCodeUnknownTable, Field: "people"}},
