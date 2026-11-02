@@ -6,6 +6,8 @@ import { LoginPage } from '@/features/auth/LoginPage'
 import { RedirectIfAuthed } from '@/features/auth/RedirectIfAuthed'
 import { RegisterPage } from '@/features/auth/RegisterPage'
 import { RequireAuth } from '@/features/auth/RequireAuth'
+import { QueriesPage } from '@/features/queries/QueriesPage'
+import { QueryDetailPage } from '@/features/queries/QueryDetailPage'
 import { SchemaDetailPage } from '@/features/schemas/SchemaDetailPage'
 import { SchemasPage } from '@/features/schemas/SchemasPage'
 import { NotFoundPage } from './NotFoundPage'
@@ -30,6 +32,8 @@ export const router = createBrowserRouter([
         element: <AppLayout />,
         children: [
           { path: ROUTES.home, element: <Navigate to={ROUTES.queries} replace /> },
+          { path: ROUTES.queries, element: <QueriesPage /> },
+          { path: ROUTES.queryDetail, element: <QueryDetailPage /> },
           { path: ROUTES.schemas, element: <SchemasPage /> },
           { path: ROUTES.schemaDetail, element: <SchemaDetailPage /> },
           { path: '*', element: <NotFoundPage /> },
