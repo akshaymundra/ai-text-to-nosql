@@ -9,6 +9,7 @@ import { ApiError } from '@/lib/api-client'
 import { formatDateTime, formatMs, prettyJson } from '@/lib/format'
 import type { QueryTimings } from '@/types/api'
 import { ExecutePanel } from './components/ExecutePanel'
+import { ExplanationAlert } from './components/ExplanationAlert'
 import { ExecutionHistory } from './components/ExecutionHistory'
 import { QueryStatusBadge } from './components/QueryStatusBadge'
 import { RejectionList } from './components/RejectionList'
@@ -65,9 +66,15 @@ export function QueryDetailPage() {
         </div>
         <p className="mt-1 font-mono text-xs text-fg-muted">{meta.join(' · ')}</p>
       </div>
-      {q.explanation && <Alert>{q.explanation}</Alert>}
-      {q.rejections && q.rejections.length > 0 && <RejectionList rejections={q.rejections} />}
-      {q.warnings && q.warnings.length > 0 && <WarningList warnings={q.warnings} />}
+      {q.explanation ? (
+        <ExplanationAlert query={q} />
+      ) : (
+        // Queries saved before explanations existed show their codes as labels instead.
+        <>
+          {q.rejections && q.rejections.length > 0 && <RejectionList rejections={q.rejections} />}
+          {q.warnings && q.warnings.length > 0 && <WarningList warnings={q.warnings} />}
+        </>
+      )}
       {q.query_input && (
         <>
           <CodeBlock label="QueryInput" code={prettyJson(q.query_input)} />
