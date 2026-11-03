@@ -1,0 +1,12 @@
+{
+  "id": "055-all-users-newest-first",
+  "request": "All users, newest first",
+  "now": "2026-10-07T12:00:00Z",
+  "tags": ["reject", "sort", "scan"],
+  "ir": {
+    "entity": "users",
+    "conditions": [],
+    "sort": { "field": "created_at", "direction": "desc" }
+  },
+  "expect": { "status": "rejected", "code": "SCAN_REQUIRED" }
+}

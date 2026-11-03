@@ -10,7 +10,7 @@ Repo layout: `server/` (this Go service) and `client/` (React frontend for schem
 
 Core principle: the LLM is only a parser (English to IR). Index selection, scan detection, validation and compilation are deterministic code. The IR never names an index; the planner picks it. Keep LLM output out of any decision the planner/validator owns.
 
-Pipeline: schema retrieval (pgvector, one row per access pattern) → LLM intent extraction (Ollama structured output, enums from retrieved schema) → validator → dates (format check, widen pure-date bounds on timestamps) → access-path planner → compiler → `POST /api/v1/queries`. Requests needing a scan are rejected; non-key conditions go to `FilterExpression` and return `valid` with a warning. The `explain` stage turns the access path (valid) or the rejections (after field suggestions) into the saved `explanation`.
+Pipeline: schema retrieval (pgvector, one row per access pattern) → LLM intent extraction (Ollama structured output, enums from retrieved schema) → validator → dates (format check, widen pure-date bounds on timestamps) → access-path planner → compiler → `POST /api/v1/queries`. Requests needing a scan, or a sort other than a sort key's, are rejected; non-key conditions go to `FilterExpression` and return `valid` with a warning. The `explain` stage turns the access path (valid) or the rejections (after field suggestions) into the saved `explanation`.
 
 Build order from `docs/idea.md`: planner/validator/compiler are pure code, built test-first with no LLM, before retrieval and LLM work.
 
@@ -27,6 +27,7 @@ Build order from `docs/idea.md`: planner/validator/compiler are pure code, built
 - Use Ollama (local, or Ollama Cloud) for both intent extraction and embeddings. No other LLM provider; the `claude-api` skill does not apply here.
 - Structured output (`format` = JSON schema on `/api/chat`) works with **local Ollama only**; Ollama Cloud does not support it (docs.ollama.com, checked 2026-10-07). With a cloud model, the IR must still be strictly parsed and validated, and a parse failure is a rejection, not a retry loop.
 - Extraction calls use a pinned model tag, `temperature: 0` and a fixed `seed`.
+- The system prompt carries a computed calendar (`extraction/calendar.go`): relative periods ("this year", "last quarter") and the months of the current year, as dates to copy. Small models (qwen3.5:4b) get calendar arithmetic wrong, so never ask the model to compute dates.
 - Embeddings via `/api/embed` (batch input, L2-normalised vectors, so cosine distance). Index and query must use the same embedding model; changing it means re-embedding every access pattern. Cloud availability of embedding models is undocumented, so embeddings run on local Ollama.
 
 ## Go conventions

@@ -1,0 +1,14 @@
+{
+  "id": "053-invoices-sorted-by-amount",
+  "request": "Acme invoices sorted by amount, highest first",
+  "now": "2026-10-07T12:00:00Z",
+  "tags": ["reject", "sort"],
+  "ir": {
+    "entity": "invoices",
+    "conditions": [
+      { "field": "organization_id", "operator": "eq", "value": "acme" }
+    ],
+    "sort": { "field": "amount", "direction": "desc" }
+  },
+  "expect": { "status": "rejected", "code": "SORT_NOT_SUPPORTED", "field": "amount" }
+}

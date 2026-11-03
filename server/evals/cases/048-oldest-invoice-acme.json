@@ -1,0 +1,23 @@
+{
+  "id": "048-oldest-invoice-acme",
+  "request": "What is the oldest invoice of acme",
+  "now": "2026-10-07T12:00:00Z",
+  "tags": ["sort", "limit", "sort-key"],
+  "ir": {
+    "entity": "invoices",
+    "conditions": [
+      { "field": "organization_id", "operator": "eq", "value": "acme" }
+    ],
+    "sort": { "field": "issued_at", "direction": "asc" },
+    "limit": 1
+  },
+  "expect": {
+    "status": "valid",
+    "table": "invoices",
+    "query": {
+      "KeyConditionExpression": "#n0 = :v0",
+      "ExpressionAttributeNames": { "#n0": "organization_id" },
+      "ExpressionAttributeValues": { ":v0": "acme" }
+    }
+  }
+}

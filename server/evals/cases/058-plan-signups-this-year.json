@@ -1,5 +1,5 @@
 {
-  "id": "h09-plan-signups-this-year",
+  "id": "058-plan-signups-this-year",
   "request": "free plan organizations that signed up this year",
   "now": "2026-10-14T09:30:00Z",
   "tags": ["gsi", "sort-key", "date-range", "relative-date"],

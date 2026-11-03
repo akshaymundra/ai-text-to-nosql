@@ -50,13 +50,14 @@ Rules:
 - A request naming a field no table has ("users by phone number") lists it in `"unmapped_terms": ["phone number"]` next to `ir`; `BuildQuery` turns each term into `UNKNOWN_FIELD` with that term as `field`. Suggestions (`"did you mean name?"`) depend on embeddings, so `expect` never includes them.
 - So no case expects `UNKNOWN_TABLE` (extraction enums make it impossible) or `MULTIPLE_KEY_CONDITIONS` (the honest IR for a range is one `between`); unit tests cover those codes.
 - `expect` is written by hand from the planner and compiler rules, never copied from pipeline output, or the case proves nothing.
-- `ExpressionAttributeValues` are plain JSON values; `OutcomeOf` converts the compiled `{"S": ...}` / `{"N": ...}` before comparing. Filters are each parenthesised. Comparison is exact and relies on deterministic placeholder naming. `Limit` and warnings are not compared.
+- `ExpressionAttributeValues` are plain JSON values; `OutcomeOf` converts the compiled `{"S": ...}` / `{"N": ...}` before comparing. Filters are each parenthesised. Comparison is exact and relies on deterministic placeholder naming. `ScanIndexForward` is compared (written `"ScanIndexForward": false` for a descending sort; ascending is DynamoDB's default and is left out). `Limit` and warnings are not compared: the rows score checks the item count.
+- A request that asks for an order or a count has `"sort": {"field": "created_at", "direction": "desc"}` and/or `"limit": 5` in `ir` ("latest", "newest" and "most recent" are `desc`; "oldest" and "first" are `asc`; a singular "the latest invoice" is limit 1; a plural with no number has no limit). The sort field is not also a condition.
 - Only the first rejection is compared (`code`, and `field` when present).
 - Rejection `code` must exist in `internal/constants`. Do not invent codes in a case.
 - `now` is fixed per case (all current cases use `2026-10-07T12:00:00Z`). Relative dates resolve against it, never the wall clock.
 - Values come from `server/schemas-local/` data, so a valid case also returns rows when executed against DynamoDB Local.
 - Tags name what a case exercises (`gsi`, `table`, `sort-key`, `filter`, `date-range`, `relative-date`, `tie-break`, `reject`, `scan`, ...), so scores can be reported per feature. Reuse existing tags before adding new ones.
-- Current set: `001`-`030` valid, `031`-`046` rejected.
+- Current set: `001`-`030` valid, `031`-`046` rejected, `047`-`052` valid with sort or limit, `053`-`056` rejected with sort or limit (`SORT_NOT_SUPPORTED`, `SCAN_REQUIRED`, `INVALID_LIMIT`), `057`-`059` valid date-range cases moved in from the held-out set (they keep their own `now`, 2026-10-14T09:30:00Z). Case `045` ("Acme projects due this month") is deliberately ambiguous: its reference is the tasks reading, which is a scan, so a model that answers with the projects reading fails it.
 
 ## Held-out set (`server/evals/holdout/`)
 
@@ -75,7 +76,7 @@ make eval-holdout               # same over evals/holdout
 
 - `TestCases` proves every `expect` against the real schemas before any LLM is involved. A failure there is a wrong case or a pipeline regression, never the model.
 - `make eval` needs DynamoDB Local running and seeded (`make seed`). It scores each case twice:
-  - **rows** (main score): the reference IR is built with `BuildQuery` and both queries run on DynamoDB Local (read only, every page). A valid case passes when both return the same rows, in any order; a rejected case passes on the same rejection code. A valid case whose reference returns no rows falls back to exact, and the summary counts those.
+  - **rows** (main score): the reference IR is built with `BuildQuery` and both queries run on DynamoDB Local (read only, every page, or the first `limit` items when the request asked for a count). A valid case passes when both return the same rows, in any order unless the reference IR has a `sort`, which makes the order count; a rejected case passes on the same rejection code. A valid case whose reference returns no rows falls back to exact, and the summary counts those.
   - **exact**: the extracted outcome equals `expect`.
 - Rows can pass by coincidence of seed data (4b's h01 reads `due_date` for "billed" and still returns the reference rows), so read both numbers and the cases where they differ.
 - It also diffs the extracted IR against `ir`: wrong IR = extraction (prompt/model); right IR but wrong query = planner/compiler bug, which needs a unit test too. It prints one line per case, both scores and both scores per tag.

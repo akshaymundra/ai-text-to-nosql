@@ -1,0 +1,27 @@
+{
+  "id": "049-newest-active-users-acme",
+  "request": "The 2 newest active users at acme",
+  "now": "2026-10-07T12:00:00Z",
+  "tags": ["sort", "limit", "gsi", "filter"],
+  "ir": {
+    "entity": "users",
+    "conditions": [
+      { "field": "organization_id", "operator": "eq", "value": "acme" },
+      { "field": "status", "operator": "eq", "value": "active" }
+    ],
+    "sort": { "field": "created_at", "direction": "desc" },
+    "limit": 2
+  },
+  "expect": {
+    "status": "valid",
+    "table": "users",
+    "index": "organization-created-at-index",
+    "query": {
+      "KeyConditionExpression": "#n0 = :v0",
+      "FilterExpression": "(#n1 = :v1)",
+      "ExpressionAttributeNames": { "#n0": "organization_id", "#n1": "status" },
+      "ExpressionAttributeValues": { ":v0": "acme", ":v1": "active" },
+      "ScanIndexForward": false
+    }
+  }
+}

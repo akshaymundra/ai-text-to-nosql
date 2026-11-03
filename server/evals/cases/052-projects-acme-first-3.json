@@ -1,0 +1,22 @@
+{
+  "id": "052-projects-acme-first-3",
+  "request": "Show 3 projects for acme",
+  "now": "2026-10-07T12:00:00Z",
+  "tags": ["limit", "table"],
+  "ir": {
+    "entity": "projects",
+    "conditions": [
+      { "field": "organization_id", "operator": "eq", "value": "acme" }
+    ],
+    "limit": 3
+  },
+  "expect": {
+    "status": "valid",
+    "table": "projects",
+    "query": {
+      "KeyConditionExpression": "#n0 = :v0",
+      "ExpressionAttributeNames": { "#n0": "organization_id" },
+      "ExpressionAttributeValues": { ":v0": "acme" }
+    }
+  }
+}

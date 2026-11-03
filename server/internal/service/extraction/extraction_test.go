@@ -78,9 +78,25 @@ func TestSchema(t *testing.T) {
 					"required": []any{"field", "operator"},
 				},
 			},
+			"sort": map[string]any{
+				"type":     "array",
+				"maxItems": float64(1),
+				"items": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"field": map[string]any{
+							"type": "string",
+							"enum": []any{"user_id", "status", "created_at", "amount", "due_date"},
+						},
+						"direction": map[string]any{"type": "string", "enum": []any{"asc", "desc"}},
+					},
+					"required": []any{"field", "direction"},
+				},
+			},
+			"limit":          map[string]any{"type": "integer", "minimum": float64(0)},
 			"unmapped_terms": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
 		},
-		"required": []any{"entity", "conditions", "unmapped_terms"},
+		"required": []any{"entity", "conditions", "sort", "limit", "unmapped_terms"},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("schema mismatch (-want +got):\n%s", diff)
@@ -93,7 +109,10 @@ func TestSystemPrompt(t *testing.T) {
 	got := SystemPrompt(testTables, now)
 
 	wantParts := []string{
-		"Today is Wednesday, 2026-10-07 (UTC).",
+		"Today is Wednesday, 2026-10-07 (UTC). Relative periods:\n- today: 2026-10-07\n",
+		"- this quarter: 2026-10-01 to 2026-12-31\n",
+		"Months of this year:\n- January: 2026-01-01 to 2026-01-31\n",
+		"- September: 2026-09-01 to 2026-09-30\n- October: 2026-10-01 to 2026-10-31\n",
 		"## users\nPeople who can log in.\nFields:\n" +
 			"- user_id (string): User ID, e.g. u_001.\n" +
 			"- status (string): Account status: active or invited.\n" +
@@ -145,6 +164,42 @@ func TestParse(t *testing.T) {
 	}
 }
 
+func TestParseSortAndLimit(t *testing.T) {
+	tests := []struct {
+		name   string
+		answer string
+		want   ir.Query
+	}{
+		{
+			name:   "sort and limit",
+			answer: `{"entity": "users", "conditions": [], "sort": [{"field": "created_at", "direction": "desc"}], "limit": 5, "unmapped_terms": []}`,
+			want: ir.Query{
+				Entity:     "users",
+				Conditions: []ir.Condition{},
+				Sort:       &ir.Sort{Field: "created_at", Direction: ir.SortDesc},
+				Limit:      5,
+			},
+		},
+		{
+			name:   "empty sort and limit 0 mean none requested",
+			answer: `{"entity": "users", "conditions": [], "sort": [], "limit": 0, "unmapped_terms": []}`,
+			want:   ir.Query{Entity: "users", Conditions: []ir.Condition{}},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := Parse(tc.answer)
+			if err != nil {
+				t.Fatalf("parse: %v", err)
+			}
+			if diff := cmp.Diff(tc.want, got.Query); diff != "" {
+				t.Errorf("query mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
 func TestParseRejects(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -153,6 +208,10 @@ func TestParseRejects(t *testing.T) {
 		{name: "not json", answer: `entity: users`},
 		{name: "unknown key", answer: `{"entity": "users", "conditions": [], "unmapped_terms": [], "index": "status-index"}`},
 		{name: "missing entity", answer: `{"conditions": [], "unmapped_terms": []}`},
+		{
+			name:   "two sorts",
+			answer: `{"entity": "users", "conditions": [], "sort": [{"field": "status", "direction": "asc"}, {"field": "created_at", "direction": "desc"}], "limit": 0, "unmapped_terms": []}`,
+		},
 		{name: "trailing content", answer: `{"entity": "users", "conditions": [], "unmapped_terms": []} {"entity": "x"}`},
 	}
 

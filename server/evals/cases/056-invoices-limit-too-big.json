@@ -1,0 +1,14 @@
+{
+  "id": "056-invoices-limit-too-big",
+  "request": "Give me 500 invoices for acme",
+  "now": "2026-10-07T12:00:00Z",
+  "tags": ["reject", "limit"],
+  "ir": {
+    "entity": "invoices",
+    "conditions": [
+      { "field": "organization_id", "operator": "eq", "value": "acme" }
+    ],
+    "limit": 500
+  },
+  "expect": { "status": "rejected", "code": "INVALID_LIMIT", "field": "limit" }
+}
