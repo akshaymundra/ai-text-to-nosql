@@ -73,9 +73,16 @@ export type Condition = {
   value: unknown
 }
 
+export type Sort = {
+  field: string
+  direction: 'asc' | 'desc'
+}
+
 export type IntermediateQuery = {
   entity: string
   conditions: Condition[]
+  sort?: Sort
+  limit?: number
 }
 
 export type Rejection = {
@@ -100,6 +107,7 @@ export type QueryInput = {
   ExpressionAttributeNames: Record<string, string>
   ExpressionAttributeValues: Record<string, AttributeValue>
   Limit: number
+  ScanIndexForward?: boolean
 }
 
 export type SavedQuery = {

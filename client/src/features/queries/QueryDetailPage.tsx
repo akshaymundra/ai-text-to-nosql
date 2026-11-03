@@ -48,6 +48,8 @@ export function QueryDetailPage() {
   const meta = [
     q.table_name && `table ${q.table_name}`,
     q.index_name && `index ${q.index_name}`,
+    q.ir?.sort && `sorted by ${q.ir.sort.field} ${q.ir.sort.direction}`,
+    q.ir?.limit && `limit ${q.ir.limit}`,
     q.llm_model,
     q.prompt_version,
     formatMs(q.latency_ms),

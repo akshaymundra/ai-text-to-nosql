@@ -23,9 +23,13 @@ export function ExecutePanel({ query, queryInput }: ExecutePanelProps) {
   const rebuild = useCreateQuery()
   const [pages, setPages] = useState<ExecuteQueryResponse[]>([])
 
-  const items = pages.flatMap((page) => page.items)
+  // The server stops at the requested count per call, but "Load more" after a short call can add items beyond it.
+  const limit = query.ir?.limit ?? 0
+  const allItems = pages.flatMap((page) => page.items)
+  const items = limit > 0 ? allItems.slice(0, limit) : allItems
+  const limitReached = limit > 0 && allItems.length >= limit
   const lastPage = pages.at(-1)
-  const nextKey = lastPage?.execution.last_evaluated_key
+  const nextKey = limitReached ? null : lastPage?.execution.last_evaluated_key
   const scanned = pages.reduce((sum, page) => sum + page.execution.scanned_count, 0)
   const loadingFirstPage = execute.isPending && !execute.variables
   const loadingNextPage = execute.isPending && Boolean(execute.variables)
@@ -92,8 +96,9 @@ export function ExecutePanel({ query, queryInput }: ExecutePanelProps) {
         )}
         {pages.length === 0 && !execute.error && (
           <p className="text-sm text-fg-muted">
-            Runs this query on the workspace's DynamoDB, one page of up to {queryInput.Limit} items
-            at a time.
+            {limit > 0
+              ? `Runs this query on the workspace's DynamoDB and returns the first ${limit} matching items.`
+              : `Runs this query on the workspace's DynamoDB, one page of up to ${queryInput.Limit} items at a time.`}
           </p>
         )}
       </div>

@@ -18,6 +18,8 @@ export const REJECTION_LABELS: Record<string, string> = {
   VALUE_TYPE_MISMATCH: 'Value does not match the field type',
   INVALID_RANGE: 'Invalid range',
   INVALID_DATE_FORMAT: 'Invalid date format',
+  INVALID_LIMIT: 'Invalid limit',
+  SORT_NOT_SUPPORTED: 'Cannot sort by that field',
   SCAN_REQUIRED: 'Needs a full table scan',
   INVALID_KEY_CONDITION: 'Invalid key condition',
   MULTIPLE_KEY_CONDITIONS: 'More than one condition on a key',
