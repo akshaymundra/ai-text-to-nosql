@@ -45,18 +45,20 @@ type fakeExecutor struct {
 	gotConn     dynamodb.Connection
 	gotInput    compiler.QueryInput
 	gotStartKey map[string]compiler.AttributeValue
+	gotWant     int
 	page        dynamodb.Page
 	err         error
 }
 
-func (f *fakeExecutor) Query(
+func (f *fakeExecutor) QueryUpTo(
 	ctx context.Context,
 	conn dynamodb.Connection,
 	input compiler.QueryInput,
 	startKey map[string]compiler.AttributeValue,
+	want int,
 ) (dynamodb.Page, error) {
 	f.called = true
-	f.gotConn, f.gotInput, f.gotStartKey = conn, input, startKey
+	f.gotConn, f.gotInput, f.gotStartKey, f.gotWant = conn, input, startKey, want
 	return f.page, f.err
 }
 
@@ -79,6 +81,7 @@ func validStoredQuery(t *testing.T) model.Query {
 		Status:     model.QueryStatusValid,
 		TableName:  ptr("invoices"),
 		SchemaHash: ptr("hash-1"),
+		IR:         json.RawMessage(`{"entity":"invoices","conditions":[],"limit":5}`),
 		QueryInput: input,
 	}
 }
@@ -159,6 +162,9 @@ func TestExecute(t *testing.T) {
 	}
 	if diff := cmp.Diff(wantSaved, saved); diff != "" {
 		t.Errorf("saved execution mismatch (-want +got):\n%s", diff)
+	}
+	if f.executor.gotWant != 5 {
+		t.Errorf("executor asked for %d items, want the request's limit 5", f.executor.gotWant)
 	}
 	if got.Execution.ID != "ex-1" || len(got.Items) != 1 {
 		t.Errorf("response execution %q with %d items; want ex-1 with 1 item", got.Execution.ID, len(got.Items))

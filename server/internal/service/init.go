@@ -53,11 +53,12 @@ type workspaceReader interface {
 }
 
 type queryExecutor interface {
-	Query(
+	QueryUpTo(
 		ctx context.Context,
 		conn dynamodb.Connection,
 		input compiler.QueryInput,
 		startKey map[string]compiler.AttributeValue,
+		want int,
 	) (dynamodb.Page, error)
 }
 

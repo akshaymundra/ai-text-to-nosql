@@ -74,7 +74,7 @@ func main() {
 		if err != nil {
 			log.Fatalf("%s: %v", c.ID, err)
 		}
-		rows, err := fetcher.caseRows(ctx, c, run.Result)
+		rows, err := fetcher.caseRows(ctx, c, run)
 		if err != nil {
 			log.Fatalf("%s: %v (is DynamoDB Local running and seeded? make seed)", c.ID, err)
 		}

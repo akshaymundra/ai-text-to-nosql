@@ -94,6 +94,64 @@ func TestPlan(t *testing.T) {
 			},
 		},
 		{
+			name:  "sort by the base table's sort key",
+			query: ir.Query{Entity: "tasks", Conditions: []ir.Condition{projectEq}, Sort: &ir.Sort{Field: "task_id", Direction: ir.SortDesc}, Limit: 5},
+			want: AccessPath{
+				Table:        "tasks",
+				PartitionKey: projectEq,
+				Filters:      []ir.Condition{},
+				Sort:         &ir.Sort{Field: "task_id", Direction: ir.SortDesc},
+				Limit:        5,
+			},
+		},
+		{
+			name: "sort picks the index whose sort key is that field",
+			query: ir.Query{
+				Entity:     "tasks",
+				Conditions: []ir.Condition{projectEq, assigneeEq},
+				Sort:       &ir.Sort{Field: "due_date", Direction: ir.SortAsc},
+			},
+			want: AccessPath{
+				Table:        "tasks",
+				Index:        "assignee-due-date-index",
+				PartitionKey: assigneeEq,
+				Filters:      []ir.Condition{projectEq},
+				Sort:         &ir.Sort{Field: "due_date", Direction: ir.SortAsc},
+			},
+		},
+		{
+			name:  "limit alone does not constrain the index",
+			query: ir.Query{Entity: "tasks", Conditions: []ir.Condition{projectEq}, Limit: 10},
+			want:  AccessPath{Table: "tasks", PartitionKey: projectEq, Filters: []ir.Condition{}, Limit: 10},
+		},
+		{
+			name: "sort field that is no sort key",
+			query: ir.Query{
+				Entity:     "tasks",
+				Conditions: []ir.Condition{projectEq},
+				Sort:       &ir.Sort{Field: "priority", Direction: ir.SortDesc},
+			},
+			wantRejection: &ir.Rejection{Code: constants.RejectCodeSortNotSupported, Field: "priority"},
+		},
+		{
+			name: "sort by a sort key of an index the request does not match",
+			query: ir.Query{
+				Entity:     "tasks",
+				Conditions: []ir.Condition{projectEq},
+				Sort:       &ir.Sort{Field: "due_date", Direction: ir.SortDesc},
+			},
+			wantRejection: &ir.Rejection{Code: constants.RejectCodeSortNotSupported, Field: "due_date"},
+		},
+		{
+			name: "no partition key equality is a scan even with a sort",
+			query: ir.Query{
+				Entity:     "tasks",
+				Conditions: []ir.Condition{priorityGte},
+				Sort:       &ir.Sort{Field: "task_id", Direction: ir.SortAsc},
+			},
+			wantRejection: &ir.Rejection{Code: constants.RejectCodeScanRequired},
+		},
+		{
 			name:          "no partition key equality requires a scan",
 			query:         tasksQuery(priorityGte),
 			wantRejection: &ir.Rejection{Code: constants.RejectCodeScanRequired},

@@ -60,6 +60,33 @@ func TestAccepted(t *testing.T) {
 				`Index reads are eventually consistent, so very recent writes may be missing.`,
 		},
 		{
+			name: "sort and limit without filters",
+			path: planner.AccessPath{
+				Table:        "users",
+				Index:        "organization-created-at-index",
+				PartitionKey: ir.Condition{Field: "organization_id", Operator: ir.OpEq, Value: "acme"},
+				Filters:      []ir.Condition{},
+				Sort:         &ir.Sort{Field: "created_at", Direction: ir.SortDesc},
+				Limit:        5,
+			},
+			want: `Reads users through index organization-created-at-index where organization_id = "acme". ` +
+				`Orders results by created_at, descending. Returns at most 5 items. ` +
+				`Index reads are eventually consistent, so very recent writes may be missing.`,
+		},
+		{
+			name: "limit with filters reads on until enough items pass",
+			path: planner.AccessPath{
+				Table:        "users",
+				PartitionKey: ir.Condition{Field: "user_id", Operator: ir.OpEq, Value: "u_003"},
+				Filters:      []ir.Condition{{Field: "status", Operator: ir.OpEq, Value: "active"}},
+				Sort:         &ir.Sort{Field: "user_id", Direction: ir.SortAsc},
+				Limit:        3,
+			},
+			want: `Reads users where user_id = "u_003". Orders results by user_id, ascending. ` +
+				`Then keeps only items where status = "active"; every item read before this filter still uses ` +
+				`read capacity. Stops once 3 items pass the filter.`,
+		},
+		{
 			name: "list and presence filters",
 			path: planner.AccessPath{
 				Table:        "users",
@@ -133,6 +160,21 @@ func TestRejected(t *testing.T) {
 				"exactly. " + keyOptions,
 		},
 		{
+			name:       "sort lists the sort keys and what they need",
+			rejections: []ir.Rejection{{Code: constants.RejectCodeSortNotSupported, Field: "age"}},
+			table:      users,
+			want: `Results cannot be sorted by "age": DynamoDB orders items only by a sort key, and only together ` +
+				"with an exact match on its partition key. users can be sorted by created_at (with organization_id, " +
+				"index organization-created-at-index).",
+		},
+		{
+			name:       "sort on a table with no sort keys",
+			rejections: []ir.Rejection{{Code: constants.RejectCodeSortNotSupported, Field: "age"}},
+			table:      dynamoschema.Table{Name: "flags", PartitionKey: "flag_id"},
+			want: `Results cannot be sorted by "age": DynamoDB orders items only by a sort key, and only together ` +
+				"with an exact match on its partition key. flags has no sort keys, so its results cannot be sorted.",
+		},
+		{
 			name:       "invalid key condition lists the keys to query by",
 			rejections: []ir.Rejection{{Code: constants.RejectCodeInvalidKeyCondition, Field: "user_id"}},
 			table:      users,
@@ -165,7 +207,7 @@ func TestRejectedCoversEveryCode(t *testing.T) {
 		constants.RejectCodeUnknownTable, constants.RejectCodeUnknownField, constants.RejectCodeUnknownOperator,
 		constants.RejectCodeOperatorTypeMismatch, constants.RejectCodeInvalidValue, constants.RejectCodeTooManyValues,
 		constants.RejectCodeValueTypeMismatch, constants.RejectCodeInvalidRange, constants.RejectCodeInvalidDateFormat,
-		constants.RejectCodeInvalidLimit,
+		constants.RejectCodeInvalidLimit, constants.RejectCodeSortNotSupported,
 		constants.RejectCodeNoSchemas, constants.RejectCodeExtractionFailed, constants.RejectCodeScanRequired,
 		constants.RejectCodeInvalidKeyCondition, constants.RejectCodeMultipleKeyConditions,
 		constants.RejectCodeEmptyKeyValue,

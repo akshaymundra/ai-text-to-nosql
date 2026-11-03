@@ -77,7 +77,7 @@ func (r CaseResult) rowsPassed() bool {
 	if r.EmptyReference() {
 		return r.ExactPassed
 	}
-	return sameRows(r.Rows.Expected, r.Rows.Got)
+	return sameRows(r.Rows.Expected, r.Rows.Got, r.Case.IR.Sort != nil)
 }
 
 // ScoreByTag counts passes per tag, sorted by tag name.
@@ -108,18 +108,21 @@ func ScoreByTag(results []CaseResult) []TagScore {
 	return scores
 }
 
-// sameRows ignores order: two indexes can return the same items in a different order.
-func sameRows(a, b []map[string]any) bool {
-	return slices.Equal(sortedItems(a), sortedItems(b))
+// sameRows ignores order unless the request asked for one: two indexes can return the same items in a different
+// order.
+func sameRows(expected, got []map[string]any, ordered bool) bool {
+	return slices.Equal(printItems(expected, ordered), printItems(got, ordered))
 }
 
-// sortedItems prints each item with fmt, which sorts map keys, so equal items print the same.
-func sortedItems(items []map[string]any) []string {
+// printItems prints each item with fmt, which sorts map keys, so equal items print the same.
+func printItems(items []map[string]any, ordered bool) []string {
 	printed := make([]string, len(items))
 	for i, item := range items {
 		printed[i] = fmt.Sprint(item)
 	}
-	slices.Sort(printed)
+	if !ordered {
+		slices.Sort(printed)
+	}
 	return printed
 }
 

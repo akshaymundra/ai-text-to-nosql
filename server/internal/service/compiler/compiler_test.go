@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -107,6 +108,56 @@ func TestCompile(t *testing.T) {
 	}
 }
 
+func TestCompileSortAndLimit(t *testing.T) {
+	filter := ir.Condition{Field: "priority", Operator: ir.OpGte, Value: float64(3)}
+	descending := false
+
+	tests := []struct {
+		name          string
+		path          planner.AccessPath
+		wantLimit     int32
+		wantScanAhead *bool
+	}{
+		{name: "nothing requested", path: baseTablePath(), wantLimit: testLimit},
+		{
+			name:          "descending sort",
+			path:          planner.AccessPath{Table: "tasks", PartitionKey: projectEq, Sort: &ir.Sort{Field: "task_id", Direction: ir.SortDesc}},
+			wantLimit:     testLimit,
+			wantScanAhead: &descending,
+		},
+		{
+			name:      "ascending sort is DynamoDB's default",
+			path:      planner.AccessPath{Table: "tasks", PartitionKey: projectEq, Sort: &ir.Sort{Field: "task_id", Direction: ir.SortAsc}},
+			wantLimit: testLimit,
+		},
+		{
+			name:      "limit without filters is the request's count",
+			path:      planner.AccessPath{Table: "tasks", PartitionKey: projectEq, Limit: 7},
+			wantLimit: 7,
+		},
+		{
+			name:      "limit with filters stays the page size: the executor fills the count",
+			path:      planner.AccessPath{Table: "tasks", PartitionKey: projectEq, Filters: []ir.Condition{filter}, Limit: 7},
+			wantLimit: testLimit,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := Compile(tc.path, testLimit)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got.Limit != tc.wantLimit {
+				t.Errorf("limit = %d, want %d", got.Limit, tc.wantLimit)
+			}
+			if diff := cmp.Diff(tc.wantScanAhead, got.ScanIndexForward); diff != "" {
+				t.Errorf("ScanIndexForward mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
 func TestCompileOperatorExpressions(t *testing.T) {
 	tests := []struct {
 		filter ir.Condition
@@ -202,5 +253,18 @@ func TestQueryInputJSON(t *testing.T) {
 		`"ExpressionAttributeValues":{":v0":{"S":"p1"}},"Limit":25}`
 	if string(data) != want {
 		t.Errorf("json = %s\nwant   %s", data, want)
+	}
+
+	descending := baseTablePath()
+	descending.Sort = &ir.Sort{Field: "task_id", Direction: ir.SortDesc}
+	got, err = Compile(descending, testLimit)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if data, err = json.Marshal(got); err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if !strings.HasSuffix(string(data), `"Limit":25,"ScanIndexForward":false}`) {
+		t.Errorf("json = %s; want a trailing ScanIndexForward:false", data)
 	}
 }

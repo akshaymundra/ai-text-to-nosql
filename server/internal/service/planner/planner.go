@@ -14,6 +14,9 @@ type AccessPath struct {
 	PartitionKey ir.Condition
 	SortKey      *ir.Condition
 	Filters      []ir.Condition
+	// Sort and Limit carry the request's ordering and item count; Sort is set only when this path can serve it.
+	Sort  *ir.Sort
+	Limit int
 }
 
 type Warning struct {
@@ -31,8 +34,14 @@ type keySchema struct {
 func Plan(q ir.Query, table dynamoschema.Table) (AccessPath, *ir.Rejection) {
 	var paths []AccessPath
 	var firstRejection *ir.Rejection
+	partitionKeyMatched := false
 	for _, key := range keySchemas(table) {
 		if !hasPartitionKeyEq(q.Conditions, key.partitionKey) {
+			continue
+		}
+		partitionKeyMatched = true
+		// DynamoDB orders items only by the sort key of the table or index it reads.
+		if q.Sort != nil && key.sortKey != q.Sort.Field {
 			continue
 		}
 		path, rejection := buildPath(table.Name, key, q.Conditions)
@@ -46,10 +55,16 @@ func Plan(q ir.Query, table dynamoschema.Table) (AccessPath, *ir.Rejection) {
 	}
 
 	if len(paths) > 0 {
-		return pickBest(paths), nil
+		best := pickBest(paths)
+		best.Sort = q.Sort
+		best.Limit = q.Limit
+		return best, nil
 	}
 	if firstRejection != nil {
 		return AccessPath{}, firstRejection
+	}
+	if q.Sort != nil && partitionKeyMatched {
+		return AccessPath{}, &ir.Rejection{Code: constants.RejectCodeSortNotSupported, Field: q.Sort.Field}
 	}
 	return AccessPath{}, &ir.Rejection{Code: constants.RejectCodeScanRequired}
 }

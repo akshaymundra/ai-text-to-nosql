@@ -121,6 +121,16 @@ func TestEvaluateRows(t *testing.T) {
 			want: true,
 		},
 		{
+			name: "a requested sort makes the order count",
+			c: Case{
+				IR:     ir.Query{Entity: "users", Sort: &ir.Sort{Field: "created_at", Direction: ir.SortDesc}},
+				Expect: userCase.Expect,
+			},
+			run:  userRun("u_003"),
+			rows: Rows{Expected: []map[string]any{alice, bob}, Got: []map[string]any{bob, alice}},
+			want: false,
+		},
+		{
 			name: "different rows fail",
 			c:    userCase,
 			run:  userRun("u_003"),

@@ -12,12 +12,14 @@ import (
 	"github.com/akshaymundra/ai-text-to-nosql/internal/model"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/repo"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/service/compiler"
+	"github.com/akshaymundra/ai-text-to-nosql/internal/service/ir"
 	"github.com/akshaymundra/ai-text-to-nosql/internal/types"
 )
 
-// Execute runs one page of a saved, valid query on the workspace's own DynamoDB. The client sends only the query
-// ID and an optional cursor, never a query body, so nothing the validator did not check can run. Every attempt,
-// failed or not, is recorded as an execution.
+// Execute runs one page of a saved, valid query on the workspace's own DynamoDB; a query with a requested limit
+// keeps reading pages until that many items matched. The client sends only the query ID and an optional cursor,
+// never a query body, so nothing the validator did not check can run. Every attempt, failed or not, is recorded
+// as an execution.
 func (s *QueryService) Execute(
 	ctx context.Context,
 	workspaceID, queryID string,
@@ -41,9 +43,13 @@ func (s *QueryService) Execute(
 	if err != nil {
 		return types.ExecuteQueryResponse{}, err
 	}
+	want, err := requestedLimit(q)
+	if err != nil {
+		return types.ExecuteQueryResponse{}, err
+	}
 
 	start := time.Now()
-	page, execErr := s.executor.Query(ctx, conn, input, startKey)
+	page, execErr := s.executor.QueryUpTo(ctx, conn, input, startKey, want)
 	record, err := executionRecord(q.ID, startKey, page, execErr, time.Since(start))
 	if err != nil {
 		return types.ExecuteQueryResponse{}, err
@@ -96,6 +102,15 @@ func (s *QueryService) connection(ctx context.Context, workspaceID string) (dyna
 		return dynamodb.Connection{}, apperror.NotImplemented("executing with temporary AWS credentials is not built yet")
 	}
 	return dynamodb.Connection{Region: ws.AWSRegion, EndpointURL: *ws.EndpointURL}, nil
+}
+
+// requestedLimit is the item count the request asked for ("top 5"), or 0 when it asked for none.
+func requestedLimit(q model.Query) (int, error) {
+	var request ir.Query
+	if err := json.Unmarshal(q.IR, &request); err != nil {
+		return 0, fmt.Errorf("decoding stored IR of query %q: %w", q.ID, err)
+	}
+	return request.Limit, nil
 }
 
 func decodeExecution(

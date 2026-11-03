@@ -30,12 +30,16 @@ var ErrInvalidRequest = errors.New("dynamodb rejected the request")
 // DynamoDB Local accepts any credentials; real AWS connections will carry their own.
 const localAccessKey = "local"
 
+// maxPagesPerCall bounds QueryUpTo, so a filter that matches almost nothing cannot read a whole table in one request.
+const maxPagesPerCall = 10
+
 type Connection struct {
 	Region      string
 	EndpointURL string
 }
 
-// Page is one Query call. LastEvaluatedKey is nil on the last page; otherwise it is the cursor for the next one.
+// Page is one Query call, or several merged by QueryUpTo. LastEvaluatedKey is nil on the last page; otherwise it is
+// the cursor for the next one.
 type Page struct {
 	Items            []map[string]any
 	LastEvaluatedKey map[string]compiler.AttributeValue
@@ -84,6 +88,57 @@ func (c *Client) Query(
 	return toPage(out)
 }
 
+// QueryUpTo asks for want matching items. DynamoDB's Limit counts items read before the filter, so a filtered
+// query can return a short page with more data behind it; this reads on until want items matched, the data ended,
+// or maxPagesPerCall pages were read. Reaching want drops the cursor: the request asked for that many items, no more.
+// With want 0 it is one plain Query.
+func (c *Client) QueryUpTo(
+	ctx context.Context,
+	conn Connection,
+	input compiler.QueryInput,
+	startKey map[string]compiler.AttributeValue,
+	want int,
+) (Page, error) {
+	if want <= 0 {
+		return c.Query(ctx, conn, input, startKey)
+	}
+
+	var merged Page
+	for range maxPagesPerCall {
+		page, err := c.Query(ctx, conn, input, startKey)
+		if err != nil {
+			return Page{}, err
+		}
+		merged = merged.add(page)
+		if len(merged.Items) >= want {
+			merged.Items = merged.Items[:want]
+			merged.Count = want
+			merged.LastEvaluatedKey = nil
+			return merged, nil
+		}
+		if page.LastEvaluatedKey == nil {
+			break
+		}
+		startKey = page.LastEvaluatedKey
+	}
+	return merged, nil
+}
+
+func (p Page) add(next Page) Page {
+	p.Items = append(p.Items, next.Items...)
+	p.LastEvaluatedKey = next.LastEvaluatedKey
+	p.Count += next.Count
+	p.ScannedCount += next.ScannedCount
+	if next.ConsumedCapacity != nil {
+		total := *next.ConsumedCapacity
+		if p.ConsumedCapacity != nil {
+			total += *p.ConsumedCapacity
+		}
+		p.ConsumedCapacity = &total
+	}
+	return p
+}
+
 func newSDKClient(ctx context.Context, conn Connection) (*awsdynamodb.Client, error) {
 	cfg, err := config.LoadDefaultConfig(ctx,
 		config.WithRegion(conn.Region),
@@ -111,6 +166,7 @@ func toSDKQuery(
 		ExpressionAttributeNames:  input.ExpressionAttributeNames,
 		ExpressionAttributeValues: values,
 		Limit:                     aws.Int32(input.Limit),
+		ScanIndexForward:          input.ScanIndexForward,
 		ReturnConsumedCapacity:    types.ReturnConsumedCapacityTotal,
 	}
 	if input.IndexName != "" {

@@ -23,4 +23,5 @@ const (
 	RejectCodeInvalidKeyCondition   RejectionCode = "INVALID_KEY_CONDITION"
 	RejectCodeMultipleKeyConditions RejectionCode = "MULTIPLE_KEY_CONDITIONS"
 	RejectCodeEmptyKeyValue         RejectionCode = "EMPTY_KEY_VALUE"
+	RejectCodeSortNotSupported      RejectionCode = "SORT_NOT_SUPPORTED"
 )

@@ -39,6 +39,13 @@ func Accepted(path planner.AccessPath) string {
 	}
 	sentences := []string{fmt.Sprintf("Reads %s where %s.", source, strings.Join(keys, " and "))}
 
+	if path.Sort != nil {
+		direction := "ascending"
+		if path.Sort.Direction == ir.SortDesc {
+			direction = "descending"
+		}
+		sentences = append(sentences, fmt.Sprintf("Orders results by %s, %s.", path.Sort.Field, direction))
+	}
 	if len(path.Filters) > 0 {
 		filters := make([]string, len(path.Filters))
 		for i, f := range path.Filters {
@@ -49,10 +56,20 @@ func Accepted(path planner.AccessPath) string {
 			strings.Join(filters, " and "),
 		))
 	}
+	if path.Limit > 0 {
+		sentences = append(sentences, limitSentence(path))
+	}
 	if path.Index != "" {
 		sentences = append(sentences, "Index reads are eventually consistent, so very recent writes may be missing.")
 	}
 	return strings.Join(sentences, " ")
+}
+
+func limitSentence(path planner.AccessPath) string {
+	if len(path.Filters) > 0 {
+		return fmt.Sprintf("Stops once %d items pass the filter.", path.Limit)
+	}
+	return fmt.Sprintf("Returns at most %d items.", path.Limit)
 }
 
 // Rejected explains each rejection on its own line. table is the request's table, or the zero Table when the
@@ -103,6 +120,9 @@ func rejectionSentence(r ir.Rejection, table dynamoschema.Table) string {
 	case constants.RejectCodeInvalidKeyCondition:
 		return fmt.Sprintf("%q is a key and cannot be compared that way: a partition key needs =, and a sort key "+
 			"needs =, <, <=, >, >=, between or begins with. ", r.Field) + keyOptions(table)
+	case constants.RejectCodeSortNotSupported:
+		return fmt.Sprintf("Results cannot be sorted by %q: DynamoDB orders items only by a sort key, and only "+
+			"together with an exact match on its partition key. ", r.Field) + sortOptions(table)
 	case constants.RejectCodeMultipleKeyConditions:
 		return fmt.Sprintf("%q is a key and takes a single condition; use one range (between) instead.", r.Field)
 	case constants.RejectCodeEmptyKeyValue:
@@ -122,6 +142,26 @@ func keyOptions(table dynamoschema.Table) string {
 		options = append(options, keyOption(idx.PartitionKey, idx.SortKey, idx.Name))
 	}
 	return fmt.Sprintf("%s can be queried by %s.", table.Name, strings.Join(options, ", or by "))
+}
+
+// sortOptions lists every sort key and the partition key it needs, so the user knows what can be sorted.
+func sortOptions(table dynamoschema.Table) string {
+	if table.Name == "" {
+		return ""
+	}
+	var options []string
+	if table.SortKey != "" {
+		options = append(options, fmt.Sprintf("%s (with %s)", table.SortKey, table.PartitionKey))
+	}
+	for _, idx := range table.Indexes {
+		if idx.SortKey != "" {
+			options = append(options, fmt.Sprintf("%s (with %s, index %s)", idx.SortKey, idx.PartitionKey, idx.Name))
+		}
+	}
+	if len(options) == 0 {
+		return table.Name + " has no sort keys, so its results cannot be sorted."
+	}
+	return fmt.Sprintf("%s can be sorted by %s.", table.Name, strings.Join(options, ", or by "))
 }
 
 func keyOption(partitionKey, sortKey, index string) string {

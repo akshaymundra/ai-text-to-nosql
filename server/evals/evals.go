@@ -47,6 +47,7 @@ type Query struct {
 	FilterExpression          string            `json:"FilterExpression,omitempty"`
 	ExpressionAttributeNames  map[string]string `json:"ExpressionAttributeNames"`
 	ExpressionAttributeValues map[string]any    `json:"ExpressionAttributeValues"`
+	ScanIndexForward          *bool             `json:"ScanIndexForward,omitempty"`
 }
 
 func LoadCases(dir string) ([]Case, error) {
@@ -98,6 +99,7 @@ func OutcomeOf(result service.QueryResult) (Outcome, error) {
 			FilterExpression:          result.Query.FilterExpression,
 			ExpressionAttributeNames:  result.Query.ExpressionAttributeNames,
 			ExpressionAttributeValues: values,
+			ScanIndexForward:          result.Query.ScanIndexForward,
 		},
 	}, nil
 }

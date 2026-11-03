@@ -19,6 +19,7 @@ type QueryInput struct {
 	ExpressionAttributeNames  map[string]string         `json:"ExpressionAttributeNames"`
 	ExpressionAttributeValues map[string]AttributeValue `json:"ExpressionAttributeValues"`
 	Limit                     int32                     `json:"Limit"`
+	ScanIndexForward          *bool                     `json:"ScanIndexForward,omitempty"`
 }
 
 type aliases struct {
@@ -47,7 +48,7 @@ func Compile(path planner.AccessPath, limit int32) (QueryInput, error) {
 		return QueryInput{}, err
 	}
 
-	return QueryInput{
+	input := QueryInput{
 		TableName:                 path.Table,
 		IndexName:                 path.Index,
 		KeyConditionExpression:    strings.Join(keyExpressions, " AND "),
@@ -55,7 +56,17 @@ func Compile(path planner.AccessPath, limit int32) (QueryInput, error) {
 		ExpressionAttributeNames:  a.names,
 		ExpressionAttributeValues: a.values,
 		Limit:                     limit,
-	}, nil
+	}
+	// DynamoDB's Limit counts items read before the filter, so it equals the requested count only without filters;
+	// with filters the executor reads page after page until enough items match.
+	if path.Limit > 0 && len(path.Filters) == 0 {
+		input.Limit = int32(path.Limit)
+	}
+	if path.Sort != nil && path.Sort.Direction == ir.SortDesc {
+		descending := false
+		input.ScanIndexForward = &descending
+	}
+	return input, nil
 }
 
 func (a *aliases) expressions(conditions []ir.Condition) ([]string, error) {

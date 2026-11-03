@@ -102,6 +102,12 @@ Source: [HowItWorks.NamingRulesDataTypes](https://docs.aws.amazon.com/amazondyna
 
 Planner outcome per candidate (table or each GSI): usable only if the IR has an `eq` on its partition key and at most one sort-key-compatible condition on its sort key; every other condition must be filter-legal and on a projected attribute. If no candidate is usable, reject as a scan.
 
+## 8b. Sort and limit
+
+- DynamoDB orders items only by the sort key of the table or index it reads, ascending unless `ScanIndexForward` is `false`. So the IR's `sort.field` must be the sort key of a candidate whose partition key has an `eq`. The planner keeps only those candidates; if none is left it rejects with `SORT_NOT_SUPPORTED` (field = the sort field), or `SCAN_REQUIRED` when no candidate matched a partition key at all. There is no in-memory sorting.
+- The compiler emits `ScanIndexForward: false` for `desc` only (ascending is the default).
+- IR `limit` is the number of items the request wants (1 to 100; `INVALID_LIMIT` otherwise). `Limit` evaluates items **before** the filter, so with no filters the compiled `Limit` is the requested count; with filters it stays the page size and `dynamodb.Client.QueryUpTo` reads pages until enough items matched (at most 10 pages per call). Reaching the count drops the cursor, because the request asked for that many items and no more.
+
 ## 9. Test checklist for planner/validator/compiler
 
 - Partition key with `eq` vs any other operator.
@@ -114,3 +120,5 @@ Planner outcome per candidate (table or each GSI): usable only if the IR has an 
 - `IN` with more than 100 values.
 - ISO date range covering a whole day or month.
 - `ConsistentRead` never set on a GSI query.
+- Sort on the table's sort key, on a GSI's sort key, on a non-key field (`SORT_NOT_SUPPORTED`), and with no partition key (`SCAN_REQUIRED`).
+- Limit with and without filters; limit above 100 or below 0.
