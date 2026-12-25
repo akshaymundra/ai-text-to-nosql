@@ -1,0 +1,24 @@
+{
+  "id": "h20-first-three-umbrella-invoices",
+  "request": "first three invoices from umbrella, newest on top",
+  "now": "2026-10-14T09:30:00Z",
+  "tags": ["sort", "limit", "sort-key"],
+  "ir": {
+    "entity": "invoices",
+    "conditions": [
+      { "field": "organization_id", "operator": "eq", "value": "umbrella" }
+    ],
+    "sort": { "field": "issued_at", "direction": "desc" },
+    "limit": 3
+  },
+  "expect": {
+    "status": "valid",
+    "table": "invoices",
+    "query": {
+      "KeyConditionExpression": "#n0 = :v0",
+      "ExpressionAttributeNames": { "#n0": "organization_id" },
+      "ExpressionAttributeValues": { ":v0": "umbrella" },
+      "ScanIndexForward": false
+    }
+  }
+}

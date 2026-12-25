@@ -1,0 +1,24 @@
+{
+  "id": "050-audit-events-acme-last-5",
+  "request": "Last 5 audit events for acme",
+  "now": "2026-10-07T12:00:00Z",
+  "tags": ["sort", "limit", "table", "sort-key"],
+  "ir": {
+    "entity": "audit_logs",
+    "conditions": [
+      { "field": "organization_id", "operator": "eq", "value": "acme" }
+    ],
+    "sort": { "field": "created_at", "direction": "desc" },
+    "limit": 5
+  },
+  "expect": {
+    "status": "valid",
+    "table": "audit_logs",
+    "query": {
+      "KeyConditionExpression": "#n0 = :v0",
+      "ExpressionAttributeNames": { "#n0": "organization_id" },
+      "ExpressionAttributeValues": { ":v0": "acme" },
+      "ScanIndexForward": false
+    }
+  }
+}

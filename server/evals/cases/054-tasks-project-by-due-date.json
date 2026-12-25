@@ -1,0 +1,14 @@
+{
+  "id": "054-tasks-project-by-due-date",
+  "request": "Tasks of project p_001 ordered by due date",
+  "now": "2026-10-07T12:00:00Z",
+  "tags": ["reject", "sort"],
+  "ir": {
+    "entity": "tasks",
+    "conditions": [
+      { "field": "project_id", "operator": "eq", "value": "p_001" }
+    ],
+    "sort": { "field": "due_date", "direction": "asc" }
+  },
+  "expect": { "status": "rejected", "code": "SORT_NOT_SUPPORTED", "field": "due_date" }
+}

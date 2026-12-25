@@ -1,0 +1,23 @@
+{
+  "id": "051-tasks-assignee-earliest-due",
+  "request": "Tasks assigned to u_002, earliest due date first",
+  "now": "2026-10-07T12:00:00Z",
+  "tags": ["sort", "gsi"],
+  "ir": {
+    "entity": "tasks",
+    "conditions": [
+      { "field": "assignee_id", "operator": "eq", "value": "u_002" }
+    ],
+    "sort": { "field": "due_date", "direction": "asc" }
+  },
+  "expect": {
+    "status": "valid",
+    "table": "tasks",
+    "index": "assignee-due-date-index",
+    "query": {
+      "KeyConditionExpression": "#n0 = :v0",
+      "ExpressionAttributeNames": { "#n0": "assignee_id" },
+      "ExpressionAttributeValues": { ":v0": "u_002" }
+    }
+  }
+}

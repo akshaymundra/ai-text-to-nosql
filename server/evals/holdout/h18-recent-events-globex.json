@@ -1,0 +1,23 @@
+{
+  "id": "h18-recent-events-globex",
+  "request": "most recent audit events at globex",
+  "now": "2026-10-14T09:30:00Z",
+  "tags": ["sort", "table", "sort-key"],
+  "ir": {
+    "entity": "audit_logs",
+    "conditions": [
+      { "field": "organization_id", "operator": "eq", "value": "globex" }
+    ],
+    "sort": { "field": "created_at", "direction": "desc" }
+  },
+  "expect": {
+    "status": "valid",
+    "table": "audit_logs",
+    "query": {
+      "KeyConditionExpression": "#n0 = :v0",
+      "ExpressionAttributeNames": { "#n0": "organization_id" },
+      "ExpressionAttributeValues": { ":v0": "globex" },
+      "ScanIndexForward": false
+    }
+  }
+}

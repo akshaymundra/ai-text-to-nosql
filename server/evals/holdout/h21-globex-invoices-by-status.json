@@ -1,0 +1,14 @@
+{
+  "id": "h21-globex-invoices-by-status",
+  "request": "globex invoices ordered by status",
+  "now": "2026-10-14T09:30:00Z",
+  "tags": ["reject", "sort"],
+  "ir": {
+    "entity": "invoices",
+    "conditions": [
+      { "field": "organization_id", "operator": "eq", "value": "globex" }
+    ],
+    "sort": { "field": "status", "direction": "asc" }
+  },
+  "expect": { "status": "rejected", "code": "SORT_NOT_SUPPORTED", "field": "status" }
+}
