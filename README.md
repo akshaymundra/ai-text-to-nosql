@@ -6,7 +6,7 @@ Ask a question in plain English, get a DynamoDB query that has been checked agai
 
 [Watch the full demo (MP4, 85 seconds)](docs/demo/demo.mp4)
 
-> **Status: finished as a learning project, not in active development.** It runs locally against DynamoDB Local only. See [Why I stopped](#why-i-stopped).
+> Runs locally against DynamoDB Local only. See [Known limits](#known-limits).
 
 ## The idea
 
@@ -121,13 +121,7 @@ pnpm build
 - The API cuts off responses after 15 seconds. If the model is still loading, the first question can fail with a 502. Asking again works.
 - Not ready for production: no login rate limit, and CORS allows every origin.
 
-## Why I stopped
-
-Developers are the obvious users, and an AI coding assistant already serves them better: it can read the schema and the code around it, with a much stronger model. An AWS role without `dynamodb:Scan` also blocks full scans on its own.
-
-The approach may still suit people without access to the codebase, or a product where generated queries run with nobody reviewing them. I have not tested either with real users, so I stopped before building AWS support.
-
-What I would reuse:
+## What I learned
 
 - Let the model parse, and let ordinary code decide.
 - Build the evaluation set before the prompt, and keep some cases you never tune against.
